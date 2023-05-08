@@ -1,0 +1,102 @@
+package rockit
+
+import (
+        "android/soong/android"
+        "android/soong/cc"
+        "fmt"
+        "strconv"
+        "unsafe"
+)
+
+func init() {
+    fmt.Println("rockit want to conditional Compile")
+    android.RegisterModuleType("cc_rockit", DefaultsFactory)
+}
+
+func DefaultsFactory() (android.Module) {
+    module := cc.DefaultsFactory()
+    android.AddLoadHook(module, Defaults)
+    return module
+}
+
+func Defaults(ctx android.LoadHookContext) {
+    // sdk version is api level 30/31/32..
+    // sdkVersion := ctx.AConfig().PlatformSdkVersion()
+    // sdkVersionInt, err := strconv.Atoi(*(*string)(unsafe.Pointer(&sdkVersion)))
+    // if err != nil {
+    //     fmt.Printf("rockit cannot get ApiLevel, %q could not be parsed as an integer\n", sdkVersion)
+    //     panic(1)
+    // }
+
+    // platform version is 11/12/13...
+    platformVersion := ctx.AConfig().PlatformVersionName()
+    platformVersionInt, err := strconv.Atoi(*(*string)(unsafe.Pointer(&platformVersion)))
+    if err != nil {
+        fmt.Printf("rockit cannot get platformVersion, %q could not be parsed as an integer\n", platformVersion)
+        panic(1)
+    }
+
+    fmt.Printf("platformVersion android %q\n", platformVersion)
+
+    type props struct {
+        Srcs []string
+        Cflags []string
+        Shared_libs []string
+        Include_dirs []string
+        Header_libs []string
+        Export_header_lib_headers []string
+    }
+
+    p := &props{}
+    p.Srcs = getSrcs(ctx, platformVersionInt)
+    p.Cflags = getCflags(ctx, platformVersionInt)
+    p.Shared_libs = getSharedLibs(ctx, platformVersionInt)
+    p.Include_dirs = getIncludeDirs(ctx, platformVersionInt)
+    p.Header_libs = getHeaders(ctx, platformVersionInt)
+    p.Export_header_lib_headers = getExportHeaders(ctx, platformVersionInt)
+
+    ctx.AppendProperties(p)
+
+}
+
+func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var src []string
+
+    return src
+}
+
+func getCflags(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var cppflags []string
+
+    cppflags = append(cppflags, fmt.Sprintf("-DPLATFORM_VERSION=%d", platformVersionInt))
+
+    return cppflags
+}
+
+func getSharedLibs(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var libs []string
+
+    return libs
+}
+
+func getIncludeDirs(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var dirs []string
+
+    return dirs
+}
+
+func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var headers []string
+
+    if (platformVersionInt >= 12 ) {
+        headers = append(headers, "libhardware_rockchip_headers")
+    }
+
+    return headers
+}
+
+func getExportHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var headers []string
+
+    return headers
+}

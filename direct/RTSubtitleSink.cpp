@@ -21,7 +21,6 @@
 #include "RTGraphicWindowApi.h"
 #include "HdmiDefine.h"
 
-#include <ui/DisplayMode.h>
 #include <ui/DisplayState.h>
 #include <input/DisplayViewport.h>
 #include <utils/Log.h>
@@ -508,9 +507,10 @@ void RTSubteSink::createSubitleSurface() {
     if(mClient == NULL) {
         mClient = new SurfaceComposerClient();
         if (mClient != NULL) {
-            ui::DisplayMode mode;
             ui::DisplayState state;
-            getSurfaceMaxWidthAndHeight(mode,state, 0);
+            ADisplayMode mode;
+
+            getSurfaceMaxWidthAndHeight(mode, state, 0);
             // create the native surface
             mSurfaceControl = mClient->createSurface(String8("SubtitleSurface"),mode.resolution.getWidth(),mode.resolution.getHeight(),PIXEL_FORMAT_RGBA_8888);
             if (mSurfaceControl != NULL) {
@@ -569,7 +569,7 @@ int RTSubteSink::setSubtitleSurfaceZOrder(int order) {
 int RTSubteSink::setSubtitleSurfacePosition(int x,int y,int width,int height) {
     Mutex::Autolock autoLock(mRenderLock);
     if (mClient != NULL && mSurfaceControl != NULL) {
-        ui::DisplayMode mode;
+        ADisplayMode mode;
         ui::DisplayState state;
         getSurfaceMaxWidthAndHeight(mode,state,0);
 
@@ -627,7 +627,7 @@ void RTSubteSink::setHdmiMode(int mode) {
 
 bool RTSubteSink::checkRotation() {
     Mutex::Autolock autoLock(mRenderLock);
-    ui::DisplayMode mode;
+    ADisplayMode mode;
     ui::DisplayState state;
     getSurfaceMaxWidthAndHeight(mode, state, mDisplayDev);
     if((mode.resolution.getWidth() != mRect.width) || (mode.resolution.getHeight() != mRect.height) || ((int)state.orientation != mRect.rotation)){
@@ -648,7 +648,7 @@ bool RTSubteSink::checkRotation() {
     return false;
 }
 
-void RTSubteSink::getSurfaceMaxWidthAndHeight(ui::DisplayMode& mode, ui::DisplayState& state, int displayId)
+void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplayState& state, int displayId)
 {
     int width = 1920;
     int height = 1080;
@@ -677,7 +677,8 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ui::DisplayMode& mode, ui::Display
         return;
     }
 
-    err = SurfaceComposerClient::getActiveDisplayMode(display, &mode);
+    err = GraphicWindowApi::getDisplayMode(display, &mode);
+
     if(err != NO_ERROR){
         ALOGE("error: unable to get display mode");
         return;

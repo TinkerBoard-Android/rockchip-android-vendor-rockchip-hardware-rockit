@@ -19,6 +19,13 @@
 
 #include "RTGraphicWindowApi.h"
 
+#include <gui/SurfaceComposerClient.h>
+#if PLATFORM_VERSION >= 12
+#include <ui/DisplayMode.h>
+#else
+#include <ui/DisplayConfig.h>
+#endif
+
 #define AVCOL_TRC_SMPTEST2084   16
 #define AVCOL_TRC_ARIB_STD_B67  18
 #define AVCOL_TRC_BT2020_10     14
@@ -66,7 +73,12 @@ void GraphicWindowApi::SetSurfaceLayer(const sp<SurfaceControl>& sc, Transaction
 }
 
 void GraphicWindowApi::SetSurfaceLayerStack(const sp<SurfaceControl>& sc, Transaction *t, uint32_t layerStackId) {
+#if PLATFORM_VERSION >= 13
     ui::LayerStack layerStack = ui::LayerStack::fromValue(layerStackId);
+#else
+    uint32_t layerStack = layerStackId;
+#endif
+
     t->setLayerStack(sc, layerStack);
 }
 
@@ -80,6 +92,28 @@ void GraphicWindowApi::HideSurface(const sp<SurfaceControl>& sc, Transaction *t)
 
 void GraphicWindowApi::CloseSurfaceTransaction(Transaction *t) {
     t->apply();
+}
+
+status_t GraphicWindowApi::getDisplayMode(const sp<IBinder>& display, ADisplayMode *AMode) {
+    status_t err;
+
+#if PLATFORM_VERSION >= 12
+    ui::DisplayMode mode;
+#else
+    DisplayConfig mode;
+#endif
+
+    mode.resolution.set(AMode->resolution.getWidth(), AMode->resolution.getHeight());
+
+#if PLATFORM_VERSION >= 12
+    err = SurfaceComposerClient::getActiveDisplayMode(display, &mode);
+#else
+    err = SurfaceComposerClient::getActiveDisplayConfig(display, &mode);
+#endif
+
+    AMode->resolution.set(mode.resolution.getWidth(), mode.resolution.getHeight());
+
+    return err;
 }
 
 }

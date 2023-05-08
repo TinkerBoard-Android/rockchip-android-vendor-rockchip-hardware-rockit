@@ -1,5 +1,26 @@
-cc_library_shared {
+bootstrap_go_package {
+    name: "soong-rockit",
+    pkgPath: "android/soong/rockit",
+    deps: [
+        "blueprint",
+        "blueprint-pathtools",
+        "soong",
+        "soong-android",
+        "soong-cc",
+        "soong-genrule",
+    ],
+    srcs: [
+          "Android.go",
+    ],
+    pluginFor: ["soong_build"],
+}
 
+
+cc_rockit {
+   name: "cc_rockit_defaults"
+}
+
+cc_library_shared {
     srcs: [
         "RockitPlayer.cpp",
         "RockitPlayerInterface.cpp",
@@ -36,7 +57,6 @@ cc_library_shared {
 
     header_libs: [
         "libmediametrics_headers",
-        "libhardware_rockchip_headers",
         "libhardware_headers",
     ],
 
@@ -69,6 +89,9 @@ cc_library_shared {
     ],
 
     name: "librockit_interface",
+    defaults: [
+        "cc_rockit_defaults"
+    ],
 
 }
 

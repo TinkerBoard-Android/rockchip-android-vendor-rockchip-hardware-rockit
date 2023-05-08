@@ -31,6 +31,7 @@
 #include <gui/Surface.h>
 #include <gui/SurfaceComposerClient.h>
 #include <gui/ISurfaceComposer.h>
+#include "RTGraphicWindowApi.h"
 
 using namespace android;
 
@@ -90,7 +91,7 @@ class RTSubteSink : public RTSubtitleSinkInterface {
     void                setSubtitleMode(int mode);
     void                setHdmiMode(int mode);
     bool                checkRotation();
-    void                getSurfaceMaxWidthAndHeight(ui::DisplayMode& mode,ui::DisplayState& state,int displayId);
+    void                getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplayState& state, int displayId);
 
 private:
     SurfaceRect                  mRect;

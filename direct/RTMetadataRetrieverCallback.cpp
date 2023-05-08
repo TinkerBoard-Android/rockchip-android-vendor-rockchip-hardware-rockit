@@ -327,12 +327,18 @@ sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
     int height = ctx->mHeight;
     int bpp = ctx->mBpp;
     int rotation = ctx->mRotation;
-    int bitDepth = ctx->mBitDepth;
     uint32_t tileWidth = 0;
     uint32_t tileHeight = 0;
+
     //ALOGE("file: %s func %s line %d bitDepth %d",__FILE__,__FUNCTION__,__LINE__,bitDepth);
+#if PLATFORM_VERSION >= 13
+    int bitDepth = ctx->mBitDepth;
     VideoFrame frame(width, height, displayWidth, displayHeight,
             tileWidth, tileHeight, rotation, bpp, bitDepth, true/*hasData*/, 0/*iccSize*/);
+#else
+    VideoFrame frame(width, height, displayWidth, displayHeight,
+            tileWidth, tileHeight, rotation, bpp, true/*hasData*/, 0/*iccSize*/);
+#endif
 
     size_t size = frame.getFlattenedSize();
     sp<MemoryHeapBase> heap = new MemoryHeapBase(size, 0, "RTMetadataRetrieverClient");

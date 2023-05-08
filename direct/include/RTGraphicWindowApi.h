@@ -25,10 +25,15 @@
 #include <ui/GraphicBuffer.h>
 #include <gui/SurfaceComposerClient.h>
 #include <gui/SurfaceControl.h>
-
+#include <ui/Size.h>
+#include <binder/IBinder.h>
 
 namespace android
 {
+
+struct ADisplayMode {
+    ui::Size resolution;
+};
 using Transaction = SurfaceComposerClient::Transaction;
 
 class GraphicWindowApi {
@@ -47,6 +52,7 @@ public:
     static void                     ShowSurface(const sp<SurfaceControl>& sc, Transaction *t);
     static void                     HideSurface(const sp<SurfaceControl>& sc, Transaction *t);
     static void                     CloseSurfaceTransaction(Transaction *t);
+    static status_t                 getDisplayMode(const sp<IBinder>& display, ADisplayMode *AMode);
 };
 }
 
