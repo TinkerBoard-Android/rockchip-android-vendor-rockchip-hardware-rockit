@@ -116,5 +116,20 @@ status_t GraphicWindowApi::getDisplayMode(const sp<IBinder>& display, ADisplayMo
     return err;
 }
 
+sp<IBinder> GraphicWindowApi::getDisplayToken() {
+sp<IBinder> display = nullptr;
+#if PLATFORM_VERSION >= 14
+    const std::vector<PhysicalDisplayId> ids = SurfaceComposerClient::getPhysicalDisplayIds();
+    if (ids.empty()) {
+        ALOGE("error: ids is empty");
+    } else {
+        display = SurfaceComposerClient::getPhysicalDisplayToken(ids.front());
+    }
+#else
+    display = SurfaceComposerClient::getInternalDisplayToken();
+#endif
+    return display;
+}
+
 }
 

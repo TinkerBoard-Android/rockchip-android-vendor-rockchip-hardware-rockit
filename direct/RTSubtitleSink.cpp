@@ -652,51 +652,51 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplaySta
 {
     int width = 1920;
     int height = 1080;
-    int orientation = DISPLAY_ORIENTATION_0;
+    ui::Rotation orientation = ui::ROTATION_0;
     status_t err;
 
     // set default value
     mode.resolution.set(width,height);
-    state.orientation = (android::ui::Rotation)orientation;
+    state.orientation = orientation;
 
-    if(0 /*ISurfaceComposer::eDisplayIdMain*/ != displayId && 1 /*ISurfaceComposer::eDisplayIdHdmi*/ != displayId){
+    if (0 /*ISurfaceComposer::eDisplayIdMain*/ != displayId && 1 /*ISurfaceComposer::eDisplayIdHdmi*/ != displayId) {
         ALOGE("getSurfaceMaxWidthAndHeight: displayId = %d in not suppport, set default widht = 1920,height  = 1080", displayId);
         return ;
     }
     //  sp<IBinder> display(SurfaceComposerClient::getBuiltInDisplay(displayId));
 
-    const auto display = SurfaceComposerClient::getInternalDisplayToken();
-    if(display == nullptr){
+    sp<IBinder> display = GraphicWindowApi::getDisplayToken();
+    if (display == nullptr) {
         ALOGE("error: no display");
         return;
     }
 
     err = SurfaceComposerClient::getDisplayState(display, &state);
-    if(err != NO_ERROR){
+    if (err != NO_ERROR) {
         ALOGE("error: unable to get display state");
         return;
     }
 
     err = GraphicWindowApi::getDisplayMode(display, &mode);
 
-    if(err != NO_ERROR){
+    if (err != NO_ERROR) {
         ALOGE("error: unable to get display mode");
         return;
     }
 
     char value[PROPERTY_VALUE_MAX];
-    if((state.orientation == (android::ui::Rotation)DISPLAY_ORIENTATION_90) || (state.orientation == (android::ui::Rotation)DISPLAY_ORIENTATION_270)){
+    if ((state.orientation == ui::ROTATION_90) || (state.orientation == ui::ROTATION_270)) {
         width = mode.resolution.getWidth();
         height = mode.resolution.getHeight();
-        orientation = (int)state.orientation;
-    }else{
+        orientation = state.orientation;
+    } else {
         property_get("ro.sf.fakerotation", value, "false");
         if (strcmp(value,"true") == 0) {
             property_get("ro.sf.hwrotation", value, "0");
             if ((strcmp(value,"90") == 0) || (strcmp(value,"270") == 0)) {
                 width = mode.resolution.getWidth();
                 height = mode.resolution.getHeight();
-                orientation = (strcmp(value,"90") == 0)?DISPLAY_ORIENTATION_90:DISPLAY_ORIENTATION_270;
+                orientation = (strcmp(value,"90") == 0) ? ui::ROTATION_90 : ui::ROTATION_270;
             } else {
                 width = mode.resolution.getWidth();
                 height = mode.resolution.getHeight();
@@ -707,7 +707,7 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplaySta
         }
     }
 
-    if(0 /*ISurfaceComposer::eDisplayIdMain*/ == displayId){
+    if (0 /*ISurfaceComposer::eDisplayIdMain*/ == displayId) {
         property_get("persist.sys.display.policy", value, "");
         if (strcasecmp(value,"auto") == 0) {
             property_get("sys.fb.cursize", value, "1280x720");
@@ -716,6 +716,6 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplaySta
     }
 
     mode.resolution.set(width,height);
-    state.orientation = (android::ui::Rotation)orientation;
+    state.orientation = orientation;
 }
 

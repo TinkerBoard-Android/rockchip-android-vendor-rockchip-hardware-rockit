@@ -53,6 +53,7 @@ public:
     static void                     HideSurface(const sp<SurfaceControl>& sc, Transaction *t);
     static void                     CloseSurfaceTransaction(Transaction *t);
     static status_t                 getDisplayMode(const sp<IBinder>& display, ADisplayMode *AMode);
+    static sp<IBinder>              getDisplayToken();
 };
 }
 

@@ -45,6 +45,7 @@ func Defaults(ctx android.LoadHookContext) {
         Include_dirs []string
         Header_libs []string
         Export_header_lib_headers []string
+        Static_libs []string
     }
 
     p := &props{}
@@ -54,6 +55,7 @@ func Defaults(ctx android.LoadHookContext) {
     p.Include_dirs = getIncludeDirs(ctx, platformVersionInt)
     p.Header_libs = getHeaders(ctx, platformVersionInt)
     p.Export_header_lib_headers = getExportHeaders(ctx, platformVersionInt)
+    p.Static_libs = getStatic_libs(ctx, platformVersionInt)
 
     ctx.AppendProperties(p)
 
@@ -99,4 +101,14 @@ func getExportHeaders(ctx android.BaseContext, platformVersionInt int) ([]string
     var headers []string
 
     return headers
+}
+
+func getStatic_libs(ctx android.BaseContext, platformVersionInt int) ([]string) {
+    var libs []string
+
+    if (platformVersionInt >= 14 ) {
+        libs = append(libs, "libstagefright_foundation")
+    }
+
+    return libs
 }
