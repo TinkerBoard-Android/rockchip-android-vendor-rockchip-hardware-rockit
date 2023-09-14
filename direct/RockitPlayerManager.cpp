@@ -55,6 +55,18 @@ typedef struct ROCKIT_PLAYER_CTX {
      bool                           mAudioPlayRateChanged;
 } RockitPlayerCtx;
 
+static void ConvertHttpHeaders(
+            const KeyedVector<String8, String8> *headers, String8 *httpHeaders) {
+    for (size_t i = 0; i < headers->size(); i++) {
+        String8 line;
+        line.append(headers->keyAt(i));
+        line.append(": ");
+        line.append(headers->valueAt(i));
+        line.append("\r\n");
+        httpHeaders->append(line);
+    }
+}
+
 RockitPlayerManager::RockitPlayerManager(android::MediaPlayerInterface* mediaPlayer) {
     mCtx = (RockitPlayerCtx *)malloc(sizeof(RockitPlayerCtx));
     memset(mCtx, 0, sizeof(RockitPlayerCtx));
@@ -114,8 +126,14 @@ status_t RockitPlayerManager::setDataSource(
         const char *url,
         const KeyedVector<String8, String8> *headers) {
     (void)httpService;
-    (void)headers;
-    return (status_t)mCtx->mPlayer->setDataSource(NULL, url, NULL);
+    String8 httpHeaders;
+
+    if (headers != NULL) {
+        ConvertHttpHeaders(headers, &httpHeaders);
+        return (status_t)mCtx->mPlayer->setDataSource(NULL, url, httpHeaders.string());
+    } else {
+        return (status_t)mCtx->mPlayer->setDataSource(NULL, url, NULL);
+    }
 }
 
 // Warning: The filedescriptor passed into this method will only be valid until

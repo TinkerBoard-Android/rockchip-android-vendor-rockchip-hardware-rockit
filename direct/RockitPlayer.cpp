@@ -182,12 +182,11 @@ status_t RockitPlayer::initCheck() {
 status_t RockitPlayer::setDataSource(
             void *httpService,
             const char *url,
-            void *headers) {
-    (void)headers;
+            const char *headers) {
     (void)httpService;
 
     ALOGV("setDataSource url: %s", url);
-    mPlayerImpl->setDataSource(url, NULL);
+    mPlayerImpl->setDataSource(url, headers);
     return OK;
 }
 

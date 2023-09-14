@@ -44,7 +44,7 @@ class RockitPlayer : public RefBase {
     virtual rt_status setDataSource(
                 void *httpService,
                 const char *url,
-                void *headers);
+                const char *headers);
     virtual rt_status setDataSource(
                 INT32 fd,
                 INT64 offset,
