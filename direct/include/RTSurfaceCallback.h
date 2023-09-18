@@ -22,6 +22,7 @@
 #include <gui/Surface.h>
 
 #include "RTSurfaceInterface.h"
+#include "RTVideoTunnel.h"
 
 namespace android {
 
@@ -63,8 +64,7 @@ class RTSurfaceCallback : public RTSurfaceInterface {
     buffer_handle_t buf2hnl(void *buf);
 
  private:
-    buffer_handle_t         mSidebandHandle;
-    void                   *mSidebandWin;
+    RTVideoTunnel          *mVTunnel;
     sp<ANativeWindow>       mNativeWindow;
 };
 }

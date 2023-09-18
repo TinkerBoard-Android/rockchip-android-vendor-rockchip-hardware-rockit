@@ -18,6 +18,7 @@
 #define LOG_TAG "RTSurfaceCallback"
 
 #include <string.h>
+#include <dlfcn.h>
 #include <gralloc_priv_omx.h>
 #include <ui/GraphicBufferAllocator.h>
 
@@ -30,19 +31,15 @@
 using namespace ::android;
 
 RTSurfaceCallback::RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferProducer)
-    : mSidebandHandle(NULL),
-      mSidebandWin(NULL) {
+    : mVTunnel(NULL) {
     mNativeWindow = new Surface(bufferProducer, true);
 }
 
 RTSurfaceCallback::~RTSurfaceCallback() {
     ALOGD("~RTSurfaceCallback(%p) construct", this);
-    if (mSidebandHandle) {
-        native_handle_delete((native_handle_t *)mSidebandHandle);
-        mSidebandHandle = NULL;
-    }
-    if (mSidebandWin != NULL) {
-        rk_vt_win_destroy(&mSidebandWin);
+
+    if (mVTunnel) {
+        delete mVTunnel;
     }
 
     if (mNativeWindow.get() != NULL) {
@@ -80,8 +77,8 @@ INT32 RTSurfaceCallback::disconnect(INT32 mode) {
 
     // if native window disconnect. we need clear old buffer,
     // so we should flush the sideband win for clear buffer maps.
-    if (mSidebandWin != NULL) {
-        rk_vt_win_flush(mSidebandWin);
+    if (mVTunnel && mVTunnel->getWin()) {
+        mVTunnel->flush();
     }
 
     return native_window_api_disconnect(mNativeWindow.get(), NATIVE_WINDOW_API_MEDIA);
@@ -95,8 +92,8 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
     vt_buffer_t                *vtBuf = NULL;
 
     memset(info, 0, sizeof(RTNativeWindowBufferInfo));
-    if (mSidebandWin != NULL) {
-        ret = rk_vt_win_dequeueBufferAndWait(mSidebandWin, &vtBuf);
+    if (mVTunnel && mVTunnel->getWin()) {
+        ret = mVTunnel->dequeueBufferAndWait(&vtBuf);
         if (vtBuf) {
             bufferHandle = vtBuf->handle;
         }
@@ -114,7 +111,7 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
     if (bufferHandle) {
         Rockchip_get_gralloc_private((UINT32 *)bufferHandle, &privHandle);
 
-        if (mSidebandWin != NULL) {
+        if (mVTunnel && mVTunnel->getWin()) {
             info->windowBuf = (void *)vtBuf;
         } else {
             info->windowBuf = (void *)buf;
@@ -132,8 +129,8 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
 INT32 RTSurfaceCallback::freeBuffer(void *buf, INT32 fence) {
     ALOGV("%s %d buf=%p in", __FUNCTION__, __LINE__, buf);
     INT32 ret = 0;
-    if (mSidebandWin != NULL) {
-        ret = rk_vt_win_cancelBuffer(mSidebandWin, (vt_buffer_t *)buf);
+    if (mVTunnel && mVTunnel->getWin()) {
+        ret = mVTunnel->cancelBuffer((vt_buffer_t *)buf);
     } else {
         if (getNativeWindow() == NULL)
             return -1;
@@ -147,8 +144,8 @@ INT32 RTSurfaceCallback::freeBuffer(void *buf, INT32 fence) {
 INT32 RTSurfaceCallback::remainBuffer(void *buf, INT32 fence) {
     ALOGV("%s %d buf=%p in", __FUNCTION__, __LINE__, buf);
     INT32 ret = 0;
-    if (mSidebandWin != NULL) {
-        ret = rk_vt_win_cancelBuffer(mSidebandWin, (vt_buffer_t *)buf);
+    if (mVTunnel && mVTunnel->getWin()) {
+        ret = mVTunnel->cancelBuffer((vt_buffer_t *)buf);
     } else {
         if (getNativeWindow() == NULL)
             return -1;
@@ -162,8 +159,8 @@ INT32 RTSurfaceCallback::remainBuffer(void *buf, INT32 fence) {
 INT32 RTSurfaceCallback::queueBuffer(void *buf, INT32 fence) {
     ALOGV("%s %d buf=%p in", __FUNCTION__, __LINE__, buf);
     INT32 ret = 0;
-    if (mSidebandWin != NULL) {
-        ret = rk_vt_win_queueBuffer(mSidebandWin, (vt_buffer_t *)buf, fence, 0);
+    if (mVTunnel && mVTunnel->getWin()) {
+        ret = mVTunnel->queueBuffer((vt_buffer_t *)buf, fence, 0);
     } else {
         if (getNativeWindow() == NULL)
             return -1;
@@ -189,8 +186,8 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
     vt_buffer_t *vtBuf = NULL;
 
     memset(info, 0, sizeof(RTNativeWindowBufferInfo));
-    if (mSidebandWin != NULL) {
-        ret = rk_vt_win_dequeueBufferAndWait(mSidebandWin, &vtBuf);
+    if (mVTunnel && mVTunnel->getWin()) {
+        ret = mVTunnel->dequeueBufferAndWait(&vtBuf);
         if (vtBuf) {
             bufferHandle = vtBuf->handle;
         }
@@ -207,7 +204,7 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
     if (bufferHandle) {
         Rockchip_get_gralloc_private((UINT32 *)bufferHandle, &privHandle);
 
-        if (mSidebandWin != NULL) {
+        if (mVTunnel && mVTunnel->getWin()) {
             info->windowBuf = (void *)vtBuf;
         } else {
             info->windowBuf = (void *)buf;
@@ -227,7 +224,7 @@ INT32 RTSurfaceCallback::mmapBuffer(RTNativeWindowBufferInfo *info, void **ptr) 
         return RT_ERR_VALUE;
     }
 
-    if (mSidebandWin != NULL)
+    if (mVTunnel && mVTunnel->getWin())
         return RT_ERR_UNSUPPORT;
 
     buf = static_cast<ANativeWindowBuffer *>(info->windowBuf);
@@ -249,7 +246,7 @@ INT32 RTSurfaceCallback::munmapBuffer(void **ptr, INT32 size, void *buf) {
     (void)ptr;
     (void)size;
 
-    if (mSidebandWin != NULL)
+    if (mVTunnel && mVTunnel->getWin())
         return RT_ERR_UNSUPPORT;
 
     sp<GraphicBuffer> graphicBuffer(
@@ -271,14 +268,14 @@ INT32 RTSurfaceCallback::setCrop(
     ALOGV("%s %d in crop(%d,%d,%d,%d)", __FUNCTION__, __LINE__, left, top, right, bottom);
     android_native_rect_t crop;
 
-    if (mSidebandWin != NULL) {
+    if (mVTunnel && mVTunnel->getWin()) {
         vt_win_attr_t attr;
-        rk_vt_win_getAttr(mSidebandWin, &attr);
+        mVTunnel->getAttr(&attr);
         attr.left = left;
         attr.top = top;
         attr.right = right;
         attr.bottom = bottom;
-        return rk_vt_win_setAttr(mSidebandWin, &attr);
+        return mVTunnel->setAttr(&attr);
     }
 
     crop.left = left;
@@ -348,13 +345,13 @@ INT32 RTSurfaceCallback::setBufferGeometry(
 
     native_window_set_buffers_dimensions(mNativeWindow.get(), width, height);
     native_window_set_buffers_format(mNativeWindow.get(), format);
-    if (mSidebandWin != NULL) {
+    if (mVTunnel && mVTunnel->getWin()) {
         vt_win_attr_t attr;
-        rk_vt_win_getAttr(mSidebandWin, &attr);
+        mVTunnel->getAttr(&attr);
         attr.width = width;
         attr.height = height;
         attr.format = format;
-        return rk_vt_win_setAttr(mSidebandWin, &attr);
+        return mVTunnel->setAttr(&attr);
     }
 
     return 0;
@@ -367,9 +364,10 @@ INT32 RTSurfaceCallback::setSidebandStream(RTSidebandInfo info) {
     if (getNativeWindow() == NULL)
         return -1;
 
-    if (mSidebandWin == NULL) {
+    if (!mVTunnel) {
         vt_win_attr_t attr;
 
+        mVTunnel = new RTVideoTunnel();
         memset(&attr, 0, sizeof(vt_win_attr_t));
         attr.struct_size = sizeof(vt_win_attr_t);
         attr.struct_ver = 0;
@@ -387,17 +385,13 @@ INT32 RTSurfaceCallback::setSidebandStream(RTSidebandInfo info) {
         attr.buffer_cnt = info.bufferCnt;
         attr.remain_cnt = info.remainCnt;
         attr.native_window = mNativeWindow.get();
-        err = rk_vt_win_create(&attr, &mSidebandWin);
+        err = mVTunnel->create(&attr);
         if (err != 0) {
             ALOGE("sideband winow set attr failed: %s (%d)", strerror(-err), -err);
             return err;
         }
-        rk_vt_win_allocSidebandStream(mSidebandWin, &mSidebandHandle);
-        if (!mSidebandHandle) {
-            ALOGE("allocate buffer from sideband window failed!");
-            return -1;
-        }
-        err = native_window_set_sideband_stream(mNativeWindow.get(), (native_handle_t *)mSidebandHandle);
+
+        err = native_window_set_sideband_stream(mNativeWindow.get(), (native_handle_t *)mVTunnel->getHandle());
         if (err != 0) {
             ALOGE("native_window_set_sideband_stream failed: %s (%d)", strerror(-err), -err);
             return err;
@@ -455,7 +449,7 @@ error:
 buffer_handle_t RTSurfaceCallback::buf2hnl(void *buf) {
     buffer_handle_t handle;
 
-    if (mSidebandWin) {
+    if (mVTunnel && mVTunnel->getWin()) {
         handle = ((vt_buffer_t *)buf)->handle;
     } else {
         handle = ((ANativeWindowBuffer *)buf)->handle;

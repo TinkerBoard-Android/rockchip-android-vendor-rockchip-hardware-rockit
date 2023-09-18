@@ -35,6 +35,7 @@ cc_library_shared {
         "RockitMetadataRetriever.cpp",
         "RTVdecExtendFeature.cpp",
         "RockitExtCodecRegister.cpp",
+        "RTVideoTunnel.cpp"
     ],
 
     shared_libs: [
@@ -52,7 +53,6 @@ cc_library_shared {
         "libdrm",
         "libbinder",
         "libhardware",
-        "librkvt_win",
    //     "librockit_ext_codec",
     ],
 
@@ -74,11 +74,12 @@ cc_library_shared {
         "vendor/rockchip/hardware/interfaces/rockit/include/rt_base",
         "vendor/rockchip/hardware/interfaces/rockit/include/rt_media",
         "vendor/rockchip/hardware/interfaces/rockit/include/rt_player",
-        "vendor/rockchip/hardware/interfaces/vtunnel/include",
         "vendor/rockchip/hardware/interfaces/rockit/direct/codec",
     ],
 
-    local_include_dirs: ["include"],
+    local_include_dirs: [
+        "include",
+        "include/vtunnel",],
 
     export_shared_lib_headers: [
         "libui",
