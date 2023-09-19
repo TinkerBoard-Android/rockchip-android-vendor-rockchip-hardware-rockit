@@ -33,10 +33,16 @@
 #include "RTMsgCallback.h"
 #include "RTAudioSinkCallback.h"
 #include "RTSubtitleSink.h"
+#include "cutils/properties.h"
 
 namespace android {
 
 using ::android::sp;
+
+static inline int32_t getEnableBlackFrameOnShutdown() {
+    return property_get_int32(
+            "media.rockit.video.black_frame", 0 /* default_value */);
+}
 
 typedef struct ROCKIT_PLAYER_CTX {
      sp<RockitPlayer>               mPlayer;
@@ -184,7 +190,13 @@ status_t RockitPlayerManager::getDuration(int *msec) {
 
 status_t RockitPlayerManager::reset() {
     ALOGV("reset");
-    return (status_t)mCtx->mPlayer->reset();
+    status_t err = mCtx->mPlayer->reset();
+    if (err == OK && mCtx->mVideoSinkCB != NULL) {
+        if (getEnableBlackFrameOnShutdown()) {
+            mCtx->mVideoSinkCB->renderBlackFrame();
+        }
+    }
+    return err;
 }
 
 status_t RockitPlayerManager::setLooping(int loop) {

@@ -54,6 +54,7 @@ class RTSurfaceCallback : public RTSurfaceInterface {
     virtual INT32 setBufferGeometry(INT32 width, INT32 height, INT32 format);
     virtual INT32 setSidebandStream(RTSidebandInfo info);
 
+    virtual INT32 renderBlackFrame();
     virtual INT32 query(INT32 cmd, INT32 *param);
     virtual void* getNativeWindow();
     virtual INT32 setNativeWindow(const sp<IGraphicBufferProducer> &bufferProducer);

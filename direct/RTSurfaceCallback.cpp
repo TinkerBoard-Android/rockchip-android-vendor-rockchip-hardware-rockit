@@ -84,7 +84,7 @@ INT32 RTSurfaceCallback::disconnect(INT32 mode) {
         rk_vt_win_flush(mSidebandWin);
     }
 
-    return native_window_api_disconnect(mNativeWindow.get(), NATIVE_WINDOW_API_MEDIA);;
+    return native_window_api_disconnect(mNativeWindow.get(), NATIVE_WINDOW_API_MEDIA);
 }
 
 INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
@@ -405,6 +405,51 @@ INT32 RTSurfaceCallback::setSidebandStream(RTSidebandInfo info) {
     }
 
     return 0;
+}
+
+INT32 RTSurfaceCallback::renderBlackFrame() {
+    INT32 err = 0;
+    RTNativeWindowBufferInfo info;
+    INT32 rWidth = 16, rHeight = 16;
+    void *img = NULL;
+
+    err = setBufferGeometry(rWidth, rHeight, 0x15 /* HAL_PIXEL_FORMAT_YCrCb_NV12 */);
+    if (err) {
+        ALOGE("renderBlackFrame: setBufferGeometry failed: %s (%d)", strerror(-err), -err);
+        return err;
+    }
+
+    err = dequeueBufferAndWait(&info);
+    if (err) {
+        ALOGE("renderBlackFrame: dequeueBuffer failed: %s (%d)", strerror(-err), -err);
+        goto error;
+    }
+
+    err = mmapBuffer(&info, &img);
+    if (err) {
+        ALOGE("renderBlackFrame: mmap failed: %s (%d)", strerror(-err), -err);
+        goto error;
+    }
+
+    // Fill the buffer with a 16x16 checkerboard pattern.
+    memset(img, 0x10, rWidth * rHeight);
+    memset((INT8 *)img + rWidth * rHeight, 0x80, rWidth * rHeight / 2);
+
+    munmapBuffer(&img, 0, info.windowBuf);
+
+    err = queueBuffer(info.windowBuf, -1);
+    if (err) {
+        ALOGE("renderBlackFrame: queueBuffer failed: %s (%d)", strerror(-err), -err);
+        goto error;
+    }
+
+error:
+    if (info.windowBuf) {
+        freeBuffer(info.windowBuf, -1);
+        info.windowBuf = NULL;
+    }
+
+    return err;
 }
 
 buffer_handle_t RTSurfaceCallback::buf2hnl(void *buf) {

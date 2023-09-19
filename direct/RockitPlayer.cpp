@@ -258,8 +258,11 @@ rt_status RockitPlayer::getDuration(int *msec) {
 
 rt_status RockitPlayer::reset() {
     ALOGV("reset in");
-    mPlayerImpl->reset();
-    return OK;
+    if (mPlayerImpl->getState() != 1 << 0 /*RT_STATE_IDLE*/) {
+        mPlayerImpl->reset();
+        return OK;
+    }
+    return NO_INIT;
 }
 
 rt_status RockitPlayer::setLooping(INT32 loop) {
@@ -428,7 +431,7 @@ rt_status RockitPlayer::fillTrackInfoReply(RtMetaData* meta, Parcel* reply) {
         }
     }
 
-    return 0;
+    return OK;
 }
 
 rt_status RockitPlayer::fillGetSelectedTrackReply(RtMetaData* meta, Parcel* reply) {
