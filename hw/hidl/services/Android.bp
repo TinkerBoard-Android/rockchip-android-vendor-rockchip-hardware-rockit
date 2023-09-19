@@ -1,6 +1,29 @@
+bootstrap_go_package {
+    name: "soong-rockit_hw_service",
+    pkgPath: "android/soong/rockit.hw@1.0-service",
+    deps:[
+        "blueprint",
+        "blueprint-pathtools",
+        "soong",
+        "soong-android",
+        "soong-cc",
+        "soong-genrule",
+    ],
+    srcs:[
+        "Android.go",
+    ],
+    pluginFor: ["soong_build"],
+}
+
+cc_rockit_hw_service {
+   name: "cc_rockit_hw_service_defaults"
+}
+
 cc_binary {
     name: "rockchip.hardware.rockit.hw@1.0-service",
-    defaults: ["hidl_defaults"],
+    defaults: [
+        "hidl_defaults",
+        "cc_rockit_hw_service_defaults"],
     soc_specific: true,
     vendor: true,
     relative_install_path: "hw",
@@ -12,7 +35,6 @@ cc_binary {
     vintf_fragments: ["rockchip.hardware.rockit.hw@1.0-service.xml"],
     shared_libs: [
         "rockchip.hardware.rockit.hw@1.0",
-        "libavservices_minijail",
         "libbinder",
         "librockit_hw_hidl@1.0",
         "libhidlbase",

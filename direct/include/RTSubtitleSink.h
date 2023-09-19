@@ -91,7 +91,7 @@ class RTSubteSink : public RTSubtitleSinkInterface {
     void                setSubtitleMode(int mode);
     void                setHdmiMode(int mode);
     bool                checkRotation();
-    void                getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplayState& state, int displayId);
+    void                getSurfaceMaxWidthAndHeight(ADisplayMode& mode, int displayId);
 
 private:
     SurfaceRect                  mRect;

@@ -22,8 +22,12 @@
 #include <gui/SurfaceComposerClient.h>
 #if PLATFORM_VERSION >= 12
 #include <ui/DisplayMode.h>
-#else
+#include <ui/DisplayState.h>
+#elif PLATFORM_VERSION >= 11
 #include <ui/DisplayConfig.h>
+#include <ui/DisplayState.h>
+#else
+#include <ui/DisplayInfo.h>
 #endif
 
 #define AVCOL_TRC_SMPTEST2084   16
@@ -99,19 +103,52 @@ status_t GraphicWindowApi::getDisplayMode(const sp<IBinder>& display, ADisplayMo
 
 #if PLATFORM_VERSION >= 12
     ui::DisplayMode mode;
-#else
+    ui::DisplayState state;
+#elif PLATFORM_VERSION >= 11
     DisplayConfig mode;
+    ui::DisplayState state;
+#else
+    DisplayInfo info;
 #endif
-
-    mode.resolution.set(AMode->resolution.getWidth(), AMode->resolution.getHeight());
 
 #if PLATFORM_VERSION >= 12
+    mode.resolution.set(AMode->resolution.getWidth(), AMode->resolution.getHeight());
     err = SurfaceComposerClient::getActiveDisplayMode(display, &mode);
-#else
+    if (err != NO_ERROR) {
+        ALOGE("error: unable to get display mode");
+        return err;
+    }
+    AMode->resolution.set(mode.resolution.getWidth(), mode.resolution.getHeight());
+#elif PLATFORM_VERSION == 11
+    mode.resolution.set(AMode->resolution.getWidth(), AMode->resolution.getHeight());
     err = SurfaceComposerClient::getActiveDisplayConfig(display, &mode);
+    if (err != NO_ERROR) {
+        ALOGE("error: unable to get display config");
+        return err;
+    }
+    AMode->resolution.set(mode.resolution.getWidth(), mode.resolution.getHeight());
 #endif
 
-    AMode->resolution.set(mode.resolution.getWidth(), mode.resolution.getHeight());
+#if PLATFORM_VERSION > 10
+    state.orientation = (android::ui::Rotation)AMode->orientation;
+    err = SurfaceComposerClient::getDisplayState(display, &state);
+    if (err != NO_ERROR) {
+        ALOGE("error: unable to get display state");
+        return err;
+    }
+    AMode->orientation = (int)state.orientation;
+#else
+    info.w = AMode->resolution.getWidth();
+    info.h = AMode->resolution.getHeight();
+    info.orientation = AMode->orientation;
+    err = SurfaceComposerClient::getDisplayInfo(display, &info);
+    if (err != NO_ERROR) {
+        ALOGE("error: unable to get display info");
+        return err;
+    }
+    AMode->orientation = info.orientation;
+    AMode->resolution.set((int32_t)info.w, (int32_t)info.h);
+#endif
 
     return err;
 }

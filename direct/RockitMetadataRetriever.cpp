@@ -267,6 +267,7 @@ sp<IMemory> RockitMetadataRetriever::getFrameAtTime(
     return getFrameInternal(timeUs, option, colorFormat, metaOnly);
 }
 
+#if PLATFORM_VERSION > 10
 sp<IMemory> RockitMetadataRetriever::getFrameAtIndex(
             int frameIndex, int colorFormat, bool metaOnly) {
     Mutex::Autolock autoLock(mLock);
@@ -276,6 +277,25 @@ sp<IMemory> RockitMetadataRetriever::getFrameAtIndex(
     return getFrameInternal(
             frameIndex, MediaSource::ReadOptions::SEEK_FRAME_INDEX, colorFormat, metaOnly);
 }
+#else
+status_t RockitMetadataRetriever::getFrameAtIndex(
+              std::vector<sp<IMemory> >* frames,
+              int frameIndex, int numFrames, int colorFormat, bool metaOnly) {
+    (void)numFrames;
+    if (!check())
+        return UNKNOWN_ERROR;
+
+    sp<IMemory> frame = getFrameInternal(
+            frameIndex, MediaSource::ReadOptions::SEEK_FRAME_INDEX, colorFormat, metaOnly);
+    if (frame.get()) {
+        frames->push_back(frame);
+        return NO_ERROR;
+    } else {
+        return UNKNOWN_ERROR;
+    }
+}
+#endif
+
 
 sp<IMemory> RockitMetadataRetriever::getFrameInternal(
             int64_t timeUs, int option, int colorFormat, bool metaOnly) {

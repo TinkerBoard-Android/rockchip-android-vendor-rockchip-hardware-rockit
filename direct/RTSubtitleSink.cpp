@@ -20,8 +20,6 @@
 #include "RTSubtitleSink.h"
 #include "RTGraphicWindowApi.h"
 #include "HdmiDefine.h"
-
-#include <ui/DisplayState.h>
 #include <input/DisplayViewport.h>
 #include <utils/Log.h>
 #include <cutils/properties.h> // for property_get
@@ -507,10 +505,9 @@ void RTSubteSink::createSubitleSurface() {
     if(mClient == NULL) {
         mClient = new SurfaceComposerClient();
         if (mClient != NULL) {
-            ui::DisplayState state;
             ADisplayMode mode;
 
-            getSurfaceMaxWidthAndHeight(mode, state, 0);
+            getSurfaceMaxWidthAndHeight(mode, 0);
             // create the native surface
             mSurfaceControl = mClient->createSurface(String8("SubtitleSurface"),mode.resolution.getWidth(),mode.resolution.getHeight(),PIXEL_FORMAT_RGBA_8888);
             if (mSurfaceControl != NULL) {
@@ -526,7 +523,7 @@ void RTSubteSink::createSubitleSurface() {
                 mRect.y = 0;
                 mRect.width = mode.resolution.getWidth();
                 mRect.height = mode.resolution.getHeight();
-                mRect.rotation = (int)state.orientation;
+                mRect.rotation = mode.orientation;
             } else {
                 ALOGE("createSubitleSurface:mSurfaceControl == NULL");
             }
@@ -570,8 +567,7 @@ int RTSubteSink::setSubtitleSurfacePosition(int x,int y,int width,int height) {
     Mutex::Autolock autoLock(mRenderLock);
     if (mClient != NULL && mSurfaceControl != NULL) {
         ADisplayMode mode;
-        ui::DisplayState state;
-        getSurfaceMaxWidthAndHeight(mode,state,0);
+        getSurfaceMaxWidthAndHeight(mode, 0);
 
         int maxWidth = mode.resolution.getWidth();
         int maxHeight = mode.resolution.getHeight();
@@ -628,12 +624,11 @@ void RTSubteSink::setHdmiMode(int mode) {
 bool RTSubteSink::checkRotation() {
     Mutex::Autolock autoLock(mRenderLock);
     ADisplayMode mode;
-    ui::DisplayState state;
-    getSurfaceMaxWidthAndHeight(mode, state, mDisplayDev);
-    if((mode.resolution.getWidth() != mRect.width) || (mode.resolution.getHeight() != mRect.height) || ((int)state.orientation != mRect.rotation)){
+    getSurfaceMaxWidthAndHeight(mode, mDisplayDev);
+    if((mode.resolution.getWidth() != mRect.width) || (mode.resolution.getHeight() != mRect.height) || (mode.orientation != mRect.rotation)){
         mRect.width = mode.resolution.getWidth();
         mRect.height = mode.resolution.getHeight();
-        mRect.rotation = (int)state.orientation;
+        mRect.rotation = mode.orientation;
 
         // if rotation is happend, must set new position and size
         GraphicWindowApi::OpenSurfaceTransaction();
@@ -648,47 +643,39 @@ bool RTSubteSink::checkRotation() {
     return false;
 }
 
-void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplayState& state, int displayId)
+void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, int displayId)
 {
     int width = 1920;
     int height = 1080;
-    ui::Rotation orientation = ui::ROTATION_0;
+    int orientation = ORIENTATION_0;
     status_t err;
 
     // set default value
     mode.resolution.set(width,height);
-    state.orientation = orientation;
+    mode.orientation = orientation;
 
     if (0 /*ISurfaceComposer::eDisplayIdMain*/ != displayId && 1 /*ISurfaceComposer::eDisplayIdHdmi*/ != displayId) {
         ALOGE("getSurfaceMaxWidthAndHeight: displayId = %d in not suppport, set default widht = 1920,height  = 1080", displayId);
         return ;
     }
     //  sp<IBinder> display(SurfaceComposerClient::getBuiltInDisplay(displayId));
-
     sp<IBinder> display = GraphicWindowApi::getDisplayToken();
     if (display == nullptr) {
         ALOGE("error: no display");
         return;
     }
 
-    err = SurfaceComposerClient::getDisplayState(display, &state);
-    if (err != NO_ERROR) {
-        ALOGE("error: unable to get display state");
-        return;
-    }
-
     err = GraphicWindowApi::getDisplayMode(display, &mode);
-
     if (err != NO_ERROR) {
         ALOGE("error: unable to get display mode");
         return;
     }
 
     char value[PROPERTY_VALUE_MAX];
-    if ((state.orientation == ui::ROTATION_90) || (state.orientation == ui::ROTATION_270)) {
+    if ((mode.orientation == ORIENTATION_90) || (mode.orientation == ORIENTATION_270)) {
         width = mode.resolution.getWidth();
         height = mode.resolution.getHeight();
-        orientation = state.orientation;
+        orientation = mode.orientation;
     } else {
         property_get("ro.sf.fakerotation", value, "false");
         if (strcmp(value,"true") == 0) {
@@ -696,7 +683,7 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplaySta
             if ((strcmp(value,"90") == 0) || (strcmp(value,"270") == 0)) {
                 width = mode.resolution.getWidth();
                 height = mode.resolution.getHeight();
-                orientation = (strcmp(value,"90") == 0) ? ui::ROTATION_90 : ui::ROTATION_270;
+                orientation = (strcmp(value,"90") == 0) ? ORIENTATION_90 : ORIENTATION_270;
             } else {
                 width = mode.resolution.getWidth();
                 height = mode.resolution.getHeight();
@@ -716,6 +703,6 @@ void RTSubteSink::getSurfaceMaxWidthAndHeight(ADisplayMode& mode, ui::DisplaySta
     }
 
     mode.resolution.set(width,height);
-    state.orientation = orientation;
+    mode.orientation = orientation;
 }
 

@@ -35,7 +35,8 @@ cc_library_shared {
         "RockitMetadataRetriever.cpp",
         "RTVdecExtendFeature.cpp",
         "RockitExtCodecRegister.cpp",
-        "RTVideoTunnel.cpp"
+        "RTVideoTunnel.cpp",
+        "RTGrallocModule.cpp",
     ],
 
     shared_libs: [
@@ -57,7 +58,6 @@ cc_library_shared {
     ],
 
     header_libs: [
-        "libmediametrics_headers",
         "libhardware_headers",
     ],
 

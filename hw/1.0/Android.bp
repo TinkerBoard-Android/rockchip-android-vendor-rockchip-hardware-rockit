@@ -3,7 +3,6 @@
 hidl_interface {
     name: "rockchip.hardware.rockit.hw@1.0",
     root: "rockchip.hardware",
-    system_ext_specific: true,
     srcs: [
         "types.hal",
         "IRockitHwInterface.hal",

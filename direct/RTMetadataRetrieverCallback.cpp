@@ -234,7 +234,11 @@ int RTMetadataRetrieverCallback::fillVideoFrame(RtMetaData* meta) {
     if (frameMem.get() == NULL)
         return -1;
 
-    VideoFrame* frame = static_cast<VideoFrame*>(frameMem->unsecurePointer());
+#if PLATFORM_VERSION >= 11
+    VideoFrame *frame = static_cast<VideoFrame*>(frameMem->unsecurePointer());
+#else
+    VideoFrame *frame = static_cast<VideoFrame*>(frameMem->pointer());
+#endif
     setFrame(frameMem);
 
     OMX_COLOR_FORMATTYPE srcFormat = (OMX_COLOR_FORMATTYPE)transfRT2OmxColorFormat(ctx->mSrcFormat);
@@ -356,7 +360,11 @@ sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
         goto _FAIL;
     }
 
+#if PLATFORM_VERSION >= 11
     frameCopy = static_cast<VideoFrame*>(frameMem->unsecurePointer());
+#else
+    frameCopy = static_cast<VideoFrame*>(frameMem->pointer());
+#endif
     frameCopy->init(frame,NULL,0);
 
     return frameMem;

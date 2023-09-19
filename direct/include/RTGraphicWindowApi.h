@@ -31,8 +31,15 @@
 namespace android
 {
 
+enum RTOrientation {
+    ORIENTATION_0 = 0,
+    ORIENTATION_90 = 1,
+    ORIENTATION_180 = 2,
+    ORIENTATION_270 = 3
+};
 struct ADisplayMode {
     ui::Size resolution;
+    int orientation;
 };
 using Transaction = SurfaceComposerClient::Transaction;
 

@@ -17,7 +17,11 @@
 #ifndef ROCKIT_METADATA_RETRIEVER_H_
 #define ROCKIT_METADATA_RETRIEVER_H_
 
+#if PLATFORM_VERSION > 10
 #include <android/IMediaExtractor.h>
+#else
+#include <media/IMediaExtractor.h>
+#endif
 #include <media/MediaMetadataRetrieverInterface.h>
 #include <utils/KeyedVector.h>
 #include <binder/IMemory.h>
@@ -48,9 +52,14 @@ public:
             int index, int colorFormat, bool metaOnly, bool thumbnail);
     virtual sp<IMemory> getImageRectAtIndex(
             int index, int colorFormat, int left, int top, int right, int bottom);
+#if PLATFORM_VERSION > 10
     virtual sp<IMemory> getFrameAtIndex(
             int frameIndex, int colorFormat, bool metaOnly);
-
+#else
+    virtual status_t getFrameAtIndex(
+              std::vector<sp<IMemory> >* frames,
+              int frameIndex, int numFrames, int colorFormat, bool metaOnly);
+#endif
     virtual MediaAlbumArt *extractAlbumArt();
     virtual const char *extractMetadata(int keyCode);
 

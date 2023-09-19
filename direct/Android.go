@@ -58,7 +58,6 @@ func Defaults(ctx android.LoadHookContext) {
     p.Static_libs = getStatic_libs(ctx, platformVersionInt)
 
     ctx.AppendProperties(p)
-
 }
 
 func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
@@ -92,6 +91,10 @@ func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
 
     if (platformVersionInt >= 12 ) {
         headers = append(headers, "libhardware_rockchip_headers")
+    }
+
+    if (platformVersionInt >= 11 ) {
+        headers = append(headers, "libmediametrics_headers")
     }
 
     return headers

@@ -27,6 +27,7 @@
 
 #include "video_tunnel_win.h"
 #include "RTVdecExtendFeature.h"
+#include "RTGrallocModule.h"
 
 using namespace ::android;
 
@@ -119,7 +120,7 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
 
         // use buffer_handle binder
         info->name = 0xFFFFFFFE;
-        info->size = privHandle.size;
+        RTGrallocModule::getInstance()->getSize(bufferHandle, &info->size);
         info->dupFd = privHandle.share_fd;
     }
 
