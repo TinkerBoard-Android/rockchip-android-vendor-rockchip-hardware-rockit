@@ -23,7 +23,7 @@
 
 namespace android {
 
-#define ROCKIT_PLAYER_LIB_NAME          "/system/lib/librockit.so"
+#define ROCKIT_PLAYER_LIB_NAME          "librockit.so"
 
 #define CREATE_PLAYER_FUNC_NAME         "createRockitPlayer"
 #define DESTROY_PLAYER_FUNC_NAME        "destroyRockitPlayer"
