@@ -6,6 +6,9 @@ import (
         "fmt"
         "strconv"
         "unsafe"
+        "os"
+        "path"
+        "runtime"
 )
 
 func init() {
@@ -89,6 +92,32 @@ func getIncludeDirs(ctx android.BaseContext, platformVersionInt int) ([]string) 
 func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var headers []string
 
+    needLink := false
+    currentDir := getCurrentAbsolutePath()
+    sourceFile := currentDir
+    if (platformVersionInt > 10 ) {
+        sourceFile += "/include/RockitMetadataRetrieverComm.h"
+    } else {
+        sourceFile += "/include/RockitMetadataRetriever10.h"
+    }
+    destinationFile := currentDir + "/include/RockitMetadataRetriever.h"
+
+    fileInfo, err := os.Lstat(destinationFile)
+    if os.IsNotExist(err) {
+        needLink = true
+    } else if fileInfo.Mode().IsRegular() {
+        os.Remove(destinationFile)
+        needLink = true
+    }
+
+    if needLink {
+        err = os.Symlink(sourceFile, destinationFile)
+        fmt.Printf("File link src %s -> %s .\n", sourceFile, destinationFile)
+        if err != nil {
+            fmt.Println("Error: ", err)
+        }
+    }
+
     if (platformVersionInt >= 12 ) {
         headers = append(headers, "libhardware_rockchip_headers")
     }
@@ -114,4 +143,16 @@ func getStatic_libs(ctx android.BaseContext, platformVersionInt int) ([]string) 
     }
 
     return libs
+}
+
+func getCurrentAbsolutePath() string {
+    var abPath string
+
+    _, filename, _, ok := runtime.Caller(0)
+    if ok {
+        abPath = path.Dir(filename)
+    }
+
+    return abPath
+
 }
