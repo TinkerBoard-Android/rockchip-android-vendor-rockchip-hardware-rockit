@@ -19,15 +19,13 @@
 
 #include <string.h>
 #include <dlfcn.h>
-#include <gralloc_priv_omx.h>
 #include <ui/GraphicBufferAllocator.h>
 
 #include "RTSurfaceCallback.h"
-#include "RockitPlayer.h"
-
-#include "video_tunnel_win.h"
 #include "RTVdecExtendFeature.h"
-#include "RTGrallocModule.h"
+#include "RTGrallocOps.h"
+#include "rt_metadata.h"
+#include "video_tunnel_win.h"
 
 using namespace ::android;
 
@@ -88,7 +86,6 @@ INT32 RTSurfaceCallback::disconnect(INT32 mode) {
 INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
     INT32                       ret = 0;
     buffer_handle_t             bufferHandle = NULL;
-    gralloc_private_handle_t    privHandle;
     ANativeWindowBuffer        *buf = NULL;
     vt_buffer_t                *vtBuf = NULL;
 
@@ -110,8 +107,6 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
     }
 
     if (bufferHandle) {
-        Rockchip_get_gralloc_private((UINT32 *)bufferHandle, &privHandle);
-
         if (mVTunnel && mVTunnel->getWin()) {
             info->windowBuf = (void *)vtBuf;
         } else {
@@ -120,11 +115,13 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
 
         // use buffer_handle binder
         info->name = 0xFFFFFFFE;
-        RTGrallocModule::getInstance()->getSize(bufferHandle, &info->size);
-        info->dupFd = privHandle.share_fd;
+        info->size = RTGrallocOps::getInstance()->getAllocationSize(bufferHandle);
+        info->dupFd = RTGrallocOps::getInstance()->getShareFd(bufferHandle);
+    } else {
+        ALOGE("failed to allocate graphicBuffer, err %d", ret);
     }
 
-    return 0;
+    return ret;
 }
 
 INT32 RTSurfaceCallback::freeBuffer(void *buf, INT32 fence) {
@@ -182,7 +179,6 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
     ALOGV("%s %d in", __FUNCTION__, __LINE__);
     INT32                       ret = 0;
     buffer_handle_t             bufferHandle = NULL;
-    gralloc_private_handle_t    privHandle;
     ANativeWindowBuffer *buf = NULL;
     vt_buffer_t *vtBuf = NULL;
 
@@ -203,14 +199,12 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
     }
 
     if (bufferHandle) {
-        Rockchip_get_gralloc_private((UINT32 *)bufferHandle, &privHandle);
-
         if (mVTunnel && mVTunnel->getWin()) {
             info->windowBuf = (void *)vtBuf;
         } else {
             info->windowBuf = (void *)buf;
         }
-        info->dupFd = privHandle.share_fd;
+        info->dupFd = RTGrallocOps::getInstance()->getShareFd(bufferHandle);
     }
     return ret;
 }
