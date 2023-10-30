@@ -48,6 +48,7 @@ cc_binary {
 prebuilt_etc {
     name: "rockit.vendor.base.policy",
     sub_dir: "seccomp_policy",
+    compile_multilib: "prefer32",
     vendor: true,
     arch: {
         arm: {
