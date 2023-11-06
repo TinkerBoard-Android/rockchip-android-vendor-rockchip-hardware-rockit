@@ -33,11 +33,16 @@
 
 using namespace ::android;
 
-RTSurfaceCallback::RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferProducer)
+#define RT_MIN_BUFFER_COUNT_UNDEQUEUE      4
+
+RTSurfaceCallback::RTSurfaceCallback()
     : mVTunnel(NULL),
-      mUsage64Bit(0) {
-    mNativeWindow = new Surface(bufferProducer, true);
+      mNativeWindow(NULL),
+      mUsage64Bit(0),
+      mSurfaceState(SURFACE_NULL) {
     mGrallocVersion = RTChipCapDef::get()->getGrallocVersion();
+
+    memset(&mWinCfg, 0, sizeof(mWinCfg));
 }
 
 RTSurfaceCallback::~RTSurfaceCallback() {
@@ -53,16 +58,82 @@ RTSurfaceCallback::~RTSurfaceCallback() {
     }
 }
 
-INT32 RTSurfaceCallback::setNativeWindow(const sp<IGraphicBufferProducer> &bufferProducer) {
-    if (bufferProducer.get() == NULL)
-        return 0;
+INT32 RTSurfaceCallback::setNativeWindow(
+        const sp<IGraphicBufferProducer> &bufferProducer) {
+    Mutex::Autolock autoLock(mSurfaceLock);
 
-    if(getNativeWindow() == NULL) {
-        mNativeWindow = new Surface(bufferProducer, true);
-    } else {
-        ALOGD("already set native window");
+    // In null surface setup case, we will keep old surface so that video chain
+    // can free all surface buffer later.
+    // Add one more surface flag to indicates that player in null surface case.
+    if (bufferProducer == NULL) {
+        mSurfaceState = SURFACE_NULL;
+        return 0;
     }
-    return 0;
+
+    UINT64 oldId, newId;
+    if (mSurfaceState != SURFACE_NULL && mNativeWindow.get() != NULL
+            && bufferProducer->getUniqueId(&newId) == NO_ERROR
+            && static_cast<Surface*>(mNativeWindow.get())->getUniqueId(&oldId) == NO_ERROR
+            && newId == oldId) {
+        ALOGD("connecting to the same surface. Nothing to do.");
+        return 0;
+    }
+
+    status_t err = OK;
+    sp<Surface> newSurface = new Surface(bufferProducer, true);
+    sp<ANativeWindow> newAnw = newSurface.get();
+
+    // handle update surface, copy last surface config to new surface
+    if (mSurfaceState != SURFACE_NULL && mOutBufferMap.size() > 0) {
+        ALOGD("setting up new surface for %zu buffers", mOutBufferMap.size());
+
+        // check whether the last buffer allocation is completed
+        waitLastAllocationFinish();
+
+        // Note: in case we don't connect, ensure that we don't signal the surface is
+        // connected to the screen
+        // we will block render before update surface, so set mSurfaceState to updating
+        // means that player will stop dequeue/queue buffer.
+        mSurfaceState = SURFACE_UPDATING;
+
+        // no need to reconnect as we will dequeue all buffers
+        native_window_set_buffers_dimensions(newAnw.get(), mWinCfg.width, mWinCfg.height);
+        native_window_set_buffers_format(newAnw.get(), mWinCfg.format);
+        native_window_set_buffers_data_space(newAnw.get(), (android_dataspace_t)mWinCfg.dataSpace);
+        native_window_set_usage(newAnw.get(), mWinCfg.usage);
+        native_window_set_scaling_mode(newAnw.get(), 1);
+        native_window_set_crop(newAnw.get(), &mWinCfg.crop);
+        native_window_set_buffer_count(newAnw.get(), mOutBufferMap.size());
+
+        // attach all allocated buffers to the new surface.
+        for (auto it : mOutBufferMap) {
+            RTBufferInfo *bufferInfo = &it.second;
+            ANativeWindowBuffer *buf =
+                    static_cast<ANativeWindowBuffer *>(bufferInfo->mGraphicBuffer);
+            err = newSurface->attachBuffer(buf);
+            if (err != OK) {
+                ALOGE("failed to attach buffer %p to new surface, err %d", buf, err);
+                break;
+            }
+
+            // cancel undequeued buffers to new surface
+            if (bufferInfo->mStatus == RTBufferInfo::OWNED_BY_NATIVE_WINDOW) {
+                err = newAnw->cancelBuffer(newAnw.get(), buf, -1);
+                if (err != OK) {
+                    ALOGE("failed to cancel buffer %p to new surface, err %d", buf, err);
+                    break;;
+                }
+            }
+        }
+    }
+
+    mSurfaceState = SURFACE_READY;
+    // notify that player is ready to do surface ops.
+    mSurfaceCondition.broadcast();
+
+    mNativeWindow = newAnw;
+
+    return err;
 }
 
 INT32 RTSurfaceCallback::connect(INT32 mode) {
@@ -123,6 +194,9 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
         info->name = 0xFFFFFFFE;
         info->size = RTGrallocOps::getInstance()->getAllocationSize(bufferHandle);
         info->dupFd = RTGrallocOps::getInstance()->getShareFd(bufferHandle);
+
+        // insert buffer into map
+        mOutBufferMap[(void *)buf->handle] = { RTBufferInfo::OWNED_BY_US, buf };
     } else {
         ALOGE("failed to allocate graphicBuffer, err %d", ret);
     }
@@ -140,6 +214,9 @@ INT32 RTSurfaceCallback::freeBuffer(void *buf, INT32 fence) {
             return -1;
 
         ret = mNativeWindow->cancelBuffer(mNativeWindow.get(), (ANativeWindowBuffer *)buf, fence);
+        if (ret == OK) {
+            updateOutBufferStatus(buf, RTBufferInfo::OWNED_BY_NATIVE_WINDOW);
+        }
     }
 
     return ret;
@@ -155,6 +232,9 @@ INT32 RTSurfaceCallback::remainBuffer(void *buf, INT32 fence) {
             return -1;
 
         ret = mNativeWindow->cancelBuffer(mNativeWindow.get(), (ANativeWindowBuffer *)buf, fence);
+        if (ret == OK) {
+            updateOutBufferStatus(buf, RTBufferInfo::OWNED_BY_NATIVE_WINDOW);
+        }
     }
 
     return ret;
@@ -163,13 +243,20 @@ INT32 RTSurfaceCallback::remainBuffer(void *buf, INT32 fence) {
 INT32 RTSurfaceCallback::queueBuffer(void *buf, INT32 fence) {
     ALOGV("%s %d buf=%p in", __FUNCTION__, __LINE__, buf);
     INT32 ret = 0;
+
     if (mVTunnel && mVTunnel->getWin()) {
         ret = mVTunnel->queueBuffer((vt_buffer_t *)buf, fence, 0);
     } else {
         if (getNativeWindow() == NULL)
             return -1;
 
+        // disable surface ops utils surface update finish
+        waitSurfaceProcessFinishIfNeeded();
+
         ret = mNativeWindow->queueBuffer(mNativeWindow.get(), (ANativeWindowBuffer *)buf, fence);
+        if (ret == OK) {
+            updateOutBufferStatus(buf, RTBufferInfo::OWNED_BY_NATIVE_WINDOW);
+        }
     }
     return ret;
 }
@@ -178,7 +265,6 @@ INT32 RTSurfaceCallback::dequeueBuffer(void **buf) {
     ALOGV("%s %d in", __FUNCTION__, __LINE__);
     (void)buf;
     return 0;
-
 }
 
 INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
@@ -198,9 +284,13 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
         if (getNativeWindow() == NULL)
             return -1;
 
+        // disable surface ops utils surface update finish
+        waitSurfaceProcessFinishIfNeeded();
+
         ret = native_window_dequeue_buffer_and_wait(mNativeWindow.get(), &buf);
         if (buf) {
             bufferHandle = buf->handle;
+            updateOutBufferStatus(buf, RTBufferInfo::OWNED_BY_US);
         }
     }
 
@@ -210,7 +300,6 @@ INT32 RTSurfaceCallback::dequeueBufferAndWait(RTNativeWindowBufferInfo *info) {
         } else {
             info->windowBuf = (void *)buf;
         }
-        info->dupFd = RTGrallocOps::getInstance()->getShareFd(bufferHandle);
     }
     return ret;
 }
@@ -287,6 +376,7 @@ INT32 RTSurfaceCallback::setCrop(
     if (getNativeWindow() == NULL)
         return -1;
 
+    mWinCfg.crop = crop;
     return native_window_set_crop(mNativeWindow.get(), &crop);
 }
 
@@ -314,6 +404,7 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
         ALOGD("use 64bit usage 0x%llx", (long long)usage64);
     }
 
+    mWinCfg.usage = usage64;
     return native_window_set_usage(mNativeWindow.get(), usage64);;
 }
 
@@ -322,6 +413,7 @@ INT32 RTSurfaceCallback::setScalingMode(INT32 mode) {
     if (getNativeWindow() == NULL)
         return -1;
 
+    mWinCfg.scalingMode = mode;
     return native_window_set_scaling_mode(mNativeWindow.get(), mode);;
 }
 
@@ -330,6 +422,7 @@ INT32 RTSurfaceCallback::setDataSpace(INT32 dataSpace) {
     if (getNativeWindow() == NULL)
         return -1;
 
+    mWinCfg.dataSpace = dataSpace;
     return native_window_set_buffers_data_space(mNativeWindow.get(), (android_dataspace_t)dataSpace);
 }
 
@@ -338,6 +431,7 @@ INT32 RTSurfaceCallback::setTransform(INT32 transform) {
     if (getNativeWindow() == NULL)
         return -1;
 
+    mWinCfg.transform = transform;
     return native_window_set_buffers_transform(mNativeWindow.get(), transform);
 }
 
@@ -352,6 +446,7 @@ INT32 RTSurfaceCallback::setBufferCount(INT32 bufferCount) {
     if (getNativeWindow() == NULL)
         return -1;
 
+    mWinCfg.bufferCount = bufferCount;
     return native_window_set_buffer_count(mNativeWindow.get(), bufferCount);
 }
 
@@ -373,6 +468,10 @@ INT32 RTSurfaceCallback::setBufferGeometry(
         attr.format = format;
         return mVTunnel->setAttr(&attr);
     }
+
+    mWinCfg.width = width;
+    mWinCfg.height = height;
+    mWinCfg.format = format;
 
     return 0;
 }
@@ -477,6 +576,52 @@ buffer_handle_t RTSurfaceCallback::buf2hnl(void *buf) {
     return handle;
 }
 
+void RTSurfaceCallback::waitSurfaceProcessFinishIfNeeded() {
+    Mutex::Autolock autoLock(mSurfaceLock);
+    if (mSurfaceState == SURFACE_UPDATING) {
+        mSurfaceCondition.wait(mSurfaceLock);
+    }
+}
+
+void RTSurfaceCallback::waitLastAllocationFinish() {
+    static INT32 kMaxRetryCnt = 100;
+    INT32 retry = 0;
+
+    auto getSurfaceSiteCount =
+            [](std::unordered_map<void*, RTBufferInfo> bufferMap) -> INT32 {
+        INT32 count = 0;
+        for (auto it : bufferMap) {
+            RTBufferInfo *bufferInfo = &it.second;
+            if (bufferInfo->mStatus == RTBufferInfo::OWNED_BY_NATIVE_WINDOW) {
+                count++;
+            }
+        }
+        return count;
+    };
+
+    while (true) {
+        if (mOutBufferMap.size() >= mWinCfg.bufferCount ||
+            getSurfaceSiteCount(mOutBufferMap) >= (mWinCfg.reservedCount - 1)) {
+            break;
+         }
+         if ((++retry) > kMaxRetryCnt) {
+            ALOGE("failure allocation, %zu/%d", mOutBufferMap.size(), mWinCfg.bufferCount);
+            break;
+         }
+         usleep(5 * 1000);
+    };
+}
+
+void RTSurfaceCallback::updateOutBufferStatus(void *buf, INT32 status) {
+    ANativeWindowBuffer *winBuf = static_cast<ANativeWindowBuffer *>(buf);
+
+    auto it = mOutBufferMap.find((void *)winBuf->handle);
+    if (it != mOutBufferMap.end()) {
+        RTBufferInfo *bufferInfo = &it->second;
+        bufferInfo->mStatus = static_cast<RTBufferInfo::Status>(status);
+        bufferInfo->mGraphicBuffer = buf;
+    }
+}
 
 INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
     ALOGV("%s %d in", __FUNCTION__, __LINE__);
@@ -487,7 +632,15 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
         if (getNativeWindow() == NULL)
             return -1;
 
-        ret = mNativeWindow->query(mNativeWindow.get(), cmd, param);
+        INT32 reserved = 0;
+
+        ret = mNativeWindow->query(mNativeWindow.get(), cmd, &reserved);
+        if (ret == RT_OK) {
+            if (reserved < RT_MIN_BUFFER_COUNT_UNDEQUEUE) {
+                reserved = RT_MIN_BUFFER_COUNT_UNDEQUEUE;
+            }
+            mWinCfg.reservedCount = reserved;
+        }
       } break;
       case RT_SURFACE_CMD_SET_HDR_META : {
         RTHdrMeta *hdrMeta = (RTHdrMeta *)param;
@@ -542,6 +695,17 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
             ret = RT_ERR_UNSUPPORT;
         }
       } break;
+      case RT_SURFACE_CMD_GET_NEW_SURFACE: {
+        // In null surface setup case, we will keep old surface so that the
+        // video chain can free all surface buffer later.
+        if (mSurfaceState == SURFACE_READY) {
+            *((void **)param) = mNativeWindow.get();
+        } else {
+            *((void **)param) = NULL;
+        }
+        ret = RT_OK;
+        break;
+      }
       default : {
         ret = RT_ERR_UNSUPPORT;
       } break;

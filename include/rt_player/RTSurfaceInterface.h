@@ -92,6 +92,7 @@ enum RT_SURFACE_CMD {
     RT_SURFACE_CMD_GET_HDR_META                = 0x2000,  // param RTHdrMeta
     RT_SURFACE_CMD_GET_SCALE_META,                        // param RTScaleMeta
     RT_SURFACE_CMD_GET_OS_USAGE_INFO,                     // param RTUsageInfo
+    RT_SURFACE_CMD_GET_NEW_SURFACE,                       // param void*
 };
 
 class RTSurfaceInterface {

@@ -150,15 +150,21 @@ status_t RockitPlayerManager::setDataSource(const sp<IStreamSource> &source) {
 
 status_t RockitPlayerManager::setVideoSurfaceTexture(
         const sp<IGraphicBufferProducer> &bufferProducer) {
-    status_t ret = OK;
+    status_t err = OK;
+    ALOGD("setVideoSurfaceTexture(%p)", bufferProducer.get());
     if (mCtx->mVideoSinkCB == NULL) {
-        mCtx->mVideoSinkCB = new RTSurfaceCallback(bufferProducer);
-        ret = (status_t)mCtx->mPlayer->setVideoSink(static_cast<const void *>(mCtx->mVideoSinkCB));
-    } else{
-        ret = mCtx->mVideoSinkCB->setNativeWindow(bufferProducer);
+        mCtx->mVideoSinkCB = new RTSurfaceCallback();
     }
 
-    return ret;
+    err = mCtx->mVideoSinkCB->setNativeWindow(bufferProducer);
+    if (err != OK) {
+        ALOGE("failed to setVideoSurface to CB");
+        return err;
+    }
+
+    err = mCtx->mPlayer->setVideoSink(static_cast<const void *>(mCtx->mVideoSinkCB));
+
+    return err;
 }
 
 status_t RockitPlayerManager::prepare() {
@@ -330,7 +336,6 @@ sp<MediaPlayerBase::AudioSink> RockitPlayerManager::getAudioSink() {
     return mCtx->mAudioSink;
 }
 
-
 status_t RockitPlayerManager::getUriFromFd(int fd, char **uri) {
     size_t      uriSize = 0;
     char        uriTmp[1024] = {0};
@@ -354,5 +359,4 @@ status_t RockitPlayerManager::getUriFromFd(int fd, char **uri) {
 }
 
 }  // namespace android
-
 

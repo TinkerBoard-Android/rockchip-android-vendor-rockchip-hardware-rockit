@@ -20,6 +20,7 @@
 
 #include <utils/RefBase.h>
 #include <gui/Surface.h>
+#include <unordered_map>
 
 #include "RTSurfaceInterface.h"
 #include "RTVideoTunnel.h"
@@ -30,7 +31,7 @@ class RTSidebandWindow;
 
 class RTSurfaceCallback : public RTSurfaceInterface {
  public:
-    RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferProducer);
+    RTSurfaceCallback();
     virtual ~RTSurfaceCallback();
 
     virtual INT32 connect(INT32 mode);
@@ -55,19 +56,59 @@ class RTSurfaceCallback : public RTSurfaceInterface {
     virtual INT32 setBufferGeometry(INT32 width, INT32 height, INT32 format);
     virtual INT32 setSidebandStream(RTSidebandInfo info);
 
-    virtual INT32 renderBlackFrame();
     virtual INT32 query(INT32 cmd, INT32 *param);
     virtual void* getNativeWindow();
-    virtual INT32 setNativeWindow(const sp<IGraphicBufferProducer> &bufferProducer);
+
+ public:
+    INT32 renderBlackFrame();
+    INT32 setNativeWindow(const sp<IGraphicBufferProducer> &bufferProducer);
 
  private:
+    struct RTBufferInfo {
+        enum Status {
+            OWNED_BY_US,
+            OWNED_BY_NATIVE_WINDOW,
+            UNRECOGNIZED,
+        };
+
+        Status mStatus;
+        void*  mGraphicBuffer;
+    };
+
+    enum RTSurfaceState{
+        SURFACE_NULL,
+        SURFACE_UPDATING,
+        SURFACE_READY,
+    };
+
+    struct RTWindowConfig {
+        INT32 width;
+        INT32 height;
+        INT32 format;
+        INT32 dataSpace;
+        INT64 usage;
+        INT32 scalingMode;
+        INT32 transform;
+        INT32 bufferCount;
+        INT32 reservedCount;
+        android_native_rect_t crop;
+    } mWinCfg;
+
+    RTVideoTunnel       *mVTunnel;
+    sp<ANativeWindow>    mNativeWindow;
+    UINT64               mUsage64Bit;
+    UINT32               mGrallocVersion;
+    RTSurfaceState       mSurfaceState;
+
+    Mutex                mSurfaceLock;
+    Condition            mSurfaceCondition;
+
+    std::unordered_map<void*, RTBufferInfo> mOutBufferMap;
+
     buffer_handle_t buf2hnl(void *buf);
-
- private:
-    RTVideoTunnel          *mVTunnel;
-    sp<ANativeWindow>       mNativeWindow;
-    UINT64                  mUsage64Bit;
-    UINT32                  mGrallocVersion;
+    void waitSurfaceProcessFinishIfNeeded();
+    void waitLastAllocationFinish();
+    void updateOutBufferStatus(void *buf, INT32 status);
 };
 }
 #endif  // ROCKIT_DIRECT_RTSURFACECALLBACK_H_
