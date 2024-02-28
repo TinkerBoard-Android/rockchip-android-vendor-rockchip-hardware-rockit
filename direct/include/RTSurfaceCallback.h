@@ -52,7 +52,7 @@ class RTSurfaceCallback : public RTSurfaceInterface {
     virtual INT32 setTransform(INT32 transform);
     virtual INT32 setSwapInterval(INT32 interval);
     virtual INT32 setBufferCount(INT32 bufferCount);
-    virtual INT32 setBufferGeometry(INT32 width, INT32 height, INT32 format);
+    virtual INT32 setBufferGeometry(INT32 hstride, INT32 vstride, INT32 format);
     virtual INT32 setSidebandStream(RTSidebandInfo info);
 
     virtual INT32 renderBlackFrame();
@@ -66,6 +66,9 @@ class RTSurfaceCallback : public RTSurfaceInterface {
  private:
     RTVideoTunnel          *mVTunnel;
     sp<ANativeWindow>       mNativeWindow;
+    INT32                   mWidth;
+    INT32                   mHeight;
+    UINT64                  mStrideUsage;
 };
 }
 #endif  // ROCKIT_DIRECT_RTSURFACECALLBACK_H_
