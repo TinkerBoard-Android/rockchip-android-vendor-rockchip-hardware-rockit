@@ -76,6 +76,7 @@ enum RT_SURFACE_CMD {
     // SET CMD
     RT_SURFACE_CMD_SET_HDR_META                = 0x1000,  // param RTHdrMeta
     RT_SURFACE_CMD_SET_SCALE_META,                        // param RTScaleMeta
+    RT_SURFACE_CMD_SET_STRIDE_USAGE,
 
     // GET CMD
     RT_SURFACE_CMD_GET_HDR_META                = 0x2000,  // param RTHdrMeta
