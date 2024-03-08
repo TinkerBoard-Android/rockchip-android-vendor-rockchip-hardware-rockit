@@ -41,7 +41,6 @@
 
 #define RT_ARRAY_ELEMS(a)      (sizeof(a) / sizeof((a)[0]))
 #define RT_ALIGN(x, a)         (((x) + (a) - 1) & ~((a) - 1))
-#define RT_ALIGN_ODD(x, a)     (RT_ALIGN(x, a) | a)
 #define RT_ALIGN_16(x)         RT_ALIGN(x, 16)
 #define RT_VSWAP(a, b)         { a ^= b; b ^= a; a ^= b; }
 

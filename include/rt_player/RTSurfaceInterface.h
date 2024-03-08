@@ -105,7 +105,7 @@ class RTSurfaceInterface {
     virtual INT32 setTransform(INT32 transform) = 0;
     virtual INT32 setSwapInterval(INT32 interval) = 0;
     virtual INT32 setBufferCount(INT32 bufferCount) = 0;
-    virtual INT32 setBufferGeometry(INT32 hstride, INT32 vstride, INT32 format) = 0;
+    virtual INT32 setBufferGeometry(INT32 width, INT32 height, INT32 format) = 0;
     virtual INT32 setSidebandStream(RTSidebandInfo info) = 0;
 
     virtual INT32 query(INT32 cmd, INT32 *param) = 0;

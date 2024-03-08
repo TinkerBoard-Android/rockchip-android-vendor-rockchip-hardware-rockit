@@ -24,44 +24,13 @@
 #include "RTSurfaceCallback.h"
 #include "RTVdecExtendFeature.h"
 #include "RTGrallocOps.h"
-#include "rt_common.h"
 #include "rt_metadata.h"
 #include "video_tunnel_win.h"
-#include "hardware/gralloc_rockchip.h"
-#include "hardware/hardware_rockchip.h"
 
 using namespace ::android;
 
-static UINT64 getStrideUsage(INT32 width, INT32 stride) {
-    if (stride == RT_ALIGN_ODD(width, 256) ||
-        stride == RT_ALIGN_ODD(width * 10 / 8, 256)) {
-        return RK_GRALLOC_USAGE_STRIDE_ALIGN_256_ODD_TIMES;
-    } else if (stride == RT_ALIGN(width, 128)) {
-        return RK_GRALLOC_USAGE_STRIDE_ALIGN_128;
-    } else if (stride == RT_ALIGN(width, 64)) {
-        return RK_GRALLOC_USAGE_STRIDE_ALIGN_64;
-    } else if (stride == RT_ALIGN(width, 16)) {
-        return RK_GRALLOC_USAGE_STRIDE_ALIGN_16;
-    }
-    return 0;
-}
-
-static UINT64 getHStrideUsage(INT32 height, INT32 hstride) {
-    if (hstride == RT_ALIGN(height, 64)) {
-        return RK_GRALLOC_USAGE_ALLOC_HEIGHT_ALIGN_64;
-    } else if (hstride == RT_ALIGN(height, 16)) {
-        return RK_GRALLOC_USAGE_ALLOC_HEIGHT_ALIGN_16;
-    } else if (hstride == RT_ALIGN(height, 8)) {
-        return RK_GRALLOC_USAGE_ALLOC_HEIGHT_ALIGN_8;
-    }
-    return 0;
-}
-
 RTSurfaceCallback::RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferProducer)
-    : mVTunnel(NULL),
-      mWidth(0),
-      mHeight(0),
-      mStrideUsage(0) {
+    : mVTunnel(NULL) {
     mNativeWindow = new Surface(bufferProducer, true);
 }
 
@@ -309,9 +278,6 @@ INT32 RTSurfaceCallback::setCrop(
     crop.right = right;
     crop.bottom = bottom;
 
-    mWidth = right - left;
-    mHeight = bottom - top;
-
     if (getNativeWindow() == NULL)
         return -1;
 
@@ -319,18 +285,11 @@ INT32 RTSurfaceCallback::setCrop(
 }
 
 INT32 RTSurfaceCallback::setUsage(INT32 usage) {
+    ALOGV("%s %d in usage=0x%x", __FUNCTION__, __LINE__, usage);
     if (getNativeWindow() == NULL)
         return -1;
 
-    UINT64 setUsage = usage;
-    if (mStrideUsage > 0) {
-        setUsage &= ~RK_GRALLOC_USAGE_SPECIFY_STRIDE;
-        setUsage |= mStrideUsage;
-    }
-
-    ALOGV("%s %d in usage=0x%llx", __FUNCTION__, __LINE__, (long long)setUsage);
-
-    return native_window_set_usage(mNativeWindow.get(), setUsage);;
+    return native_window_set_usage(mNativeWindow.get(), usage);;
 }
 
 INT32 RTSurfaceCallback::setScalingMode(INT32 mode) {
@@ -372,40 +331,20 @@ INT32 RTSurfaceCallback::setBufferCount(INT32 bufferCount) {
 }
 
 INT32 RTSurfaceCallback::setBufferGeometry(
-        INT32 hstride,
-        INT32 vstride,
+        INT32 width,
+        INT32 height,
         INT32 format) {
+    ALOGV("%s %d in width=%d, height=%d, format=0x%x", __FUNCTION__, __LINE__, width, height, format);
     if (getNativeWindow() == NULL)
         return -1;
 
-    INT32 setWidth = hstride;
-    INT32 setHeight = vstride;
-
-    /* The gralloc module prefer actual dimens of buffer, so if we can get
-       available alignment, change to use align usage and pass actual dimens
-       to gralloc module. */
-    if (mWidth > 0 && mHeight > 0) {
-        UINT64 horUsage = getStrideUsage(mWidth, hstride);
-        UINT64 verUsage = getHStrideUsage(mHeight, vstride);
-        if (horUsage > 0 && verUsage > 0) {
-            mStrideUsage = (horUsage | verUsage);
-            setWidth = mWidth;
-            setHeight = mHeight;
-            ALOGD("get align usage 0x%llx, use align usage", (long long)mStrideUsage);
-        }
-    }
-
-    ALOGV("%s %d in width=%d, height=%d, format=0x%x",
-          __FUNCTION__, __LINE__, setWidth, setHeight, format);
-
-    native_window_set_buffers_dimensions(mNativeWindow.get(), setWidth, setHeight);
+    native_window_set_buffers_dimensions(mNativeWindow.get(), width, height);
     native_window_set_buffers_format(mNativeWindow.get(), format);
-
     if (mVTunnel && mVTunnel->getWin()) {
         vt_win_attr_t attr;
         mVTunnel->getAttr(&attr);
-        attr.width = hstride;
-        attr.height = vstride;
+        attr.width = width;
+        attr.height = height;
         attr.format = format;
         return mVTunnel->setAttr(&attr);
     }
