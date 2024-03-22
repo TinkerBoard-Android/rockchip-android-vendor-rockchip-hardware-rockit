@@ -375,6 +375,11 @@ void RockitPlayer::fillTrackInfor(Parcel *reply, int type,String16& mime, String
         reply->writeInt32(0); // KEY_IS_DEFAULT
         reply->writeInt32(0); // KEY_IS_FORCED_SUBTITLE
     }
+#if PLATFORM_VERSION >= 14
+    if(type == (int)MEDIA_TRACK_TYPE_AUDIO){
+        reply->writeBool(false); // KEY_HAS_HAPTIC_CHANNELS
+    }
+#endif
 }
 
 rt_status RockitPlayer::fillTrackInfoReply(RtMetaData* meta, Parcel* reply) {
