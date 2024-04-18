@@ -310,9 +310,12 @@ RockitHwMpi::RockitHwMpi() {
     mInput = NULL;
     mOutput = NULL;
     mDebug = false;
+    mWidth = 0;
+    mHeight = 0;
     mWStride = 0;
     mHStride = 0;
-    mScaleSupport = false;
+    mFormat = 0;
+    mScaleMode = 0;
 }
 
 RockitHwMpi::~RockitHwMpi() {
@@ -362,7 +365,7 @@ int RockitHwMpi::init(const RockitHWParamPairs& pairs) {
     uint32_t            fbcOutput = 0;
     uint32_t            timeMode = 0;
     uint32_t            hdrMetaEn = 0;
-    uint32_t            scaleDecEn = 0;
+    uint32_t            scaleMode = 0;
     uint32_t            debug = 0;
     uint32_t            enable_fast_play = 2; // 0: disable, 1: enable, 2: enable_once
 
@@ -390,7 +393,7 @@ int RockitHwMpi::init(const RockitHWParamPairs& pairs) {
     fbcOutput = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_FBC_OUTPUT);
     timeMode = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_PRESENT_TIME_ORDER);
     hdrMetaEn = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_HDR_META_EN);
-    scaleDecEn = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_SCALE_EN);
+    scaleMode = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_SCALE_EN);
 
     debug  = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_DEBUG);
 
@@ -455,8 +458,11 @@ int RockitHwMpi::init(const RockitHWParamPairs& pairs) {
             mpp_mpi->control(mpp_ctx, MPP_DEC_SET_FRAME_INFO, (MppParam)frame);
         }
 
+        mWidth = width;
+        mHeight = height;
         mWStride = mpp_frame_get_hor_stride(frame);
         mHStride = mpp_frame_get_ver_stride(frame);
+        mFormat = mppFormat;
 
         mpp_frame_deinit(&frame);
     }
@@ -485,8 +491,8 @@ int RockitHwMpi::init(const RockitHWParamPairs& pairs) {
         ALOGD("enable hdr meta");
         enableHdrMeta(1);
     }
-    if (scaleDecEn) {
-        enableScaleDec(1);
+    if (scaleMode) {
+        enableScaleDec(scaleMode);
     }
 
     mpp_buffer_group_clear(ctx->frm_grp);
@@ -728,7 +734,7 @@ int RockitHwMpi::dequeue(RockitHWBuffer& hwBuffer) {
             }
         }
 
-        if (mScaleSupport && mpp_frame_has_meta(mpp_frame) && mpp_frame_get_thumbnail_en(mpp_frame)) {
+        if (mScaleMode && mpp_frame_has_meta(mpp_frame) && mpp_frame_get_thumbnail_en(mpp_frame)) {
             MppMeta meta = NULL;
 
             meta = mpp_frame_get_meta(mpp_frame);
@@ -958,8 +964,8 @@ int RockitHwMpi::control(int cmd, const RockitHWParamPairs& param) {
                     ALOGD("%s: HW_CMD_SCALE_EN", __FUNCTION__);
                 }
 
-                int scaleDecEn = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_SCALE_EN);
-                enableScaleDec(scaleDecEn);
+                int scaleMode = (uint32_t)getValue(pairs, (uint32_t)RockitHWParamKey::HW_KEY_SCALE_EN);
+                enableScaleDec(scaleMode);
             } break;
 
         default:
@@ -1005,6 +1011,20 @@ int RockitHwMpi::query(int cmd, RockitHWParamPairs& out) {
                 out.counter = 0;
                 setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_BUF_HDL_IPC, 1);
             } break;
+        case RockitHWQueryCmd::KEY_HW_QUERY_SCALE_THUMB_INFO: {
+                if (mScaleMode) {
+                    out.pairs.resize(5);
+                    out.counter = 0;
+                    setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_WIDTH, mScaleInfo.width);
+                    setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_HEIGHT, mScaleInfo.height);
+                    setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_WIDTH_STRIDE, mScaleInfo.hstride);
+                    setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_HEIGHT_STRIDE, mScaleInfo.vstride);
+                    setValue(out, (uint32_t)RockitHWParamKey::HW_KEY_FORMAT, mScaleInfo.format);
+                } else {
+                    ALOGE("query thumbnail info but not in scale mode");
+                    result = -1;
+                }
+            } break;
         default:
             ALOGD("%s: cmd = %d not support, add codes here", __FUNCTION__, event);
             result = -1;
@@ -1036,46 +1056,79 @@ int RockitHwMpi::bufferReady() {
 }
 
 int RockitHwMpi::enableHdrMeta(int enable) {
-    int ret = 0;
     MpiCodecContext* ctx = (MpiCodecContext*)mCtx;
-    MppCtx mpp_ctx         = ctx->mpp_ctx;
-    MppApi *mpp_mpi        = ctx->mpp_mpi;
+    MppCtx mpp_ctx  = ctx->mpp_ctx;
+    MppApi *mpp_mpi = ctx->mpp_mpi;
 
-    if ((mpp_ctx != NULL) && (mpp_ctx != NULL)) {
-        MppDecCfg cfg;
-        mpp_dec_cfg_init(&cfg);
-        mpp_mpi->control(mpp_ctx, MPP_DEC_GET_CFG, cfg);
-        mpp_dec_cfg_set_u32(cfg, "base:enable_hdr_meta", enable);
-        mpp_mpi->control(mpp_ctx, MPP_DEC_SET_CFG, cfg);
-        mpp_dec_cfg_deinit(cfg);
-    } else {
-        ret = -1;
-    }
+    if (mpp_ctx == NULL || mpp_mpi == NULL)
+        return -1;
 
-    return ret;
+    MppDecCfg cfg;
+    mpp_dec_cfg_init(&cfg);
+
+    mpp_mpi->control(mpp_ctx, MPP_DEC_GET_CFG, cfg);
+    mpp_dec_cfg_set_u32(cfg, "base:enable_hdr_meta", enable);
+    mpp_mpi->control(mpp_ctx, MPP_DEC_SET_CFG, cfg);
+    mpp_dec_cfg_deinit(cfg);
+
+    return 0;
 }
 
-int RockitHwMpi::enableScaleDec(int enable) {
-    int ret = 0;
+int RockitHwMpi::enableScaleDec(int scaleMode) {
     MpiCodecContext* ctx = (MpiCodecContext*)mCtx;
-    MppCtx mpp_ctx         = ctx->mpp_ctx;
-    MppApi *mpp_mpi        = ctx->mpp_mpi;
+    MppCtx mpp_ctx  = ctx->mpp_ctx;
+    MppApi *mpp_mpi = ctx->mpp_mpi;
 
-    if ((mpp_ctx != NULL) && (mpp_ctx != NULL)) {
-        MppDecCfg cfg;
-        mpp_dec_cfg_init(&cfg);
-        mpp_mpi->control(mpp_ctx, MPP_DEC_GET_CFG, cfg);
-        if(!mpp_dec_cfg_set_u32(cfg, "base:enable_thumbnail", enable)) {
-            mScaleSupport = true;
-        }
-        mpp_mpi->control(mpp_ctx, MPP_DEC_SET_CFG, cfg);
+    if (mpp_ctx == NULL || mpp_mpi == NULL)
+        return -1;
+
+    MPP_RET err = MPP_OK;
+    MppDecCfg cfg;
+    mpp_dec_cfg_init(&cfg);
+
+    ALOGD("enable scale dec");
+
+    mpp_mpi->control(mpp_ctx, MPP_DEC_GET_CFG, cfg);
+    mpp_dec_cfg_set_u32(cfg, "base:enable_thumbnail", scaleMode);
+    err = mpp_mpi->control(mpp_ctx, MPP_DEC_SET_CFG, cfg);
+    if (err != MPP_OK) {
+        ALOGE("failed to set scale mode %d", scaleMode);
         mpp_dec_cfg_deinit(cfg);
-        ALOGD("enable scale dec");
-    } else {
-        ret = -1;
+        return -1;
     }
 
-    return ret;
+    if (scaleMode == 2 /* SCALE_MODE_DOWN_SCALE */) {
+        MppFrame frame  = NULL;
+
+        mpp_frame_init(&frame);
+        mpp_frame_set_width(frame, mWidth);
+        mpp_frame_set_height(frame, mHeight);
+        mpp_frame_set_hor_stride(frame, mWStride);
+        mpp_frame_set_hor_stride(frame, mHStride);
+        mpp_frame_set_fmt(frame, (MppFrameFormat)mFormat);
+        err = mpp_mpi->control(
+                mpp_ctx, MPP_DEC_GET_THUMBNAIL_FRAME_INFO, (MppParam)frame);
+        if (err == MPP_OK) {
+            mScaleInfo.width   = mpp_frame_get_width(frame);
+            mScaleInfo.height  = mpp_frame_get_height(frame);
+            mScaleInfo.hstride = mpp_frame_get_hor_stride(frame);
+            mScaleInfo.vstride = mpp_frame_get_ver_stride(frame);
+            mScaleInfo.format  = mpp_frame_get_fmt(frame);
+            mScaleMode = scaleMode;
+            ALOGD("update down-scaling config: w %d h %d hor %d ver %d fmt %x",
+                   mScaleInfo.width, mScaleInfo.height, mScaleInfo.hstride,
+                   mScaleInfo.vstride, mScaleInfo.format);
+        } else {
+            ALOGE("failed to get down-scale thumnail info, err %d", err);
+        }
+        mpp_frame_deinit(&frame);
+    } else {
+        mScaleMode = scaleMode;
+    }
+
+    mpp_dec_cfg_deinit(cfg);
+
+    return 0;
 }
 
 

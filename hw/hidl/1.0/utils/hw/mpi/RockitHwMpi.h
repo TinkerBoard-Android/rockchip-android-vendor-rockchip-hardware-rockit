@@ -64,13 +64,24 @@ protected:
     void* mCtx;
     void* mInput;
     void* mOutput;
+    int   mWidth;
+    int   mHeight;
     int   mWStride;
     int   mHStride;
+    int   mFormat;
     bool  mDebug;
     Mutex mLock;
 
 private:
-    bool  mScaleSupport;
+    int  mScaleMode;
+
+    struct ScaleThumbInfo {
+        int width;
+        int height;
+        int hstride;
+        int vstride;
+        int format;
+    } mScaleInfo;
 };
 
 }  // namespace utils
