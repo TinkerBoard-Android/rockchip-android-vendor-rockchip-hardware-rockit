@@ -98,7 +98,6 @@ func getIncludeDirs(ctx android.BaseContext, platformVersionInt int) ([]string) 
 func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var headers []string
 
-    needLink := false
     currentDir := getCurrentAbsolutePath()
     sourceFile := currentDir
     if (platformVersionInt > 10 ) {
@@ -108,20 +107,14 @@ func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
     }
     destinationFile := currentDir + "/include/RockitMetadataRetriever.h"
 
-    fileInfo, err := os.Lstat(destinationFile)
-    if os.IsNotExist(err) {
-        needLink = true
-    } else if fileInfo.Mode().IsRegular() {
+    _, err := os.Lstat(destinationFile)
+    if !os.IsNotExist(err) {
         os.Remove(destinationFile)
-        needLink = true
     }
 
-    if needLink {
-        err = os.Symlink(sourceFile, destinationFile)
-        fmt.Printf("File link src %s -> %s .\n", sourceFile, destinationFile)
-        if err != nil {
-            fmt.Println("Error: ", err)
-        }
+    err = os.Symlink(sourceFile, destinationFile)
+    if err != nil {
+       fmt.Println("Link Error: ", err)
     }
 
     if (platformVersionInt >= 12 ) {
