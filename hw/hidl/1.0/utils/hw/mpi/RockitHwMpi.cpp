@@ -1104,7 +1104,7 @@ int RockitHwMpi::enableScaleDec(int scaleMode) {
         mpp_frame_set_width(frame, mWidth);
         mpp_frame_set_height(frame, mHeight);
         mpp_frame_set_hor_stride(frame, mWStride);
-        mpp_frame_set_hor_stride(frame, mHStride);
+        mpp_frame_set_ver_stride(frame, mHStride);
         mpp_frame_set_fmt(frame, (MppFrameFormat)mFormat);
         err = mpp_mpi->control(
                 mpp_ctx, MPP_DEC_GET_THUMBNAIL_FRAME_INFO, (MppParam)frame);
