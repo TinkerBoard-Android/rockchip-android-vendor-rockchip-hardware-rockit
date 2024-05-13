@@ -54,6 +54,16 @@ typedef struct RT_SIDEBAND_INFO {
     INT32 reserved[16];
 } RTSidebandInfo;
 
+enum RT_USAGE_KEY {
+    RT_USAGE_STRIDE_SUPPORT = 0,
+    RT_USAGE_HDR_META,
+};
+
+typedef struct RT_USAGE_INFO {
+    INT32 key;
+    INT64 value;
+} RTUsageInfo;
+
 typedef struct RT_HDR_META {
     void *buf;
     INT32 offset;
@@ -76,11 +86,12 @@ enum RT_SURFACE_CMD {
     // SET CMD
     RT_SURFACE_CMD_SET_HDR_META                = 0x1000,  // param RTHdrMeta
     RT_SURFACE_CMD_SET_SCALE_META,                        // param RTScaleMeta
-    RT_SURFACE_CMD_SET_STRIDE_USAGE,
+    RT_SURFACE_CMD_SET_64BIT_USAGE,                       // param UINT64
 
     // GET CMD
     RT_SURFACE_CMD_GET_HDR_META                = 0x2000,  // param RTHdrMeta
     RT_SURFACE_CMD_GET_SCALE_META,                        // param RTScaleMeta
+    RT_SURFACE_CMD_GET_OS_USAGE_INFO,                     // param RTUsageInfo
 };
 
 class RTSurfaceInterface {

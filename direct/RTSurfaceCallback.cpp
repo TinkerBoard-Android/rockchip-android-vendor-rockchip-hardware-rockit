@@ -32,7 +32,7 @@ using namespace ::android;
 
 RTSurfaceCallback::RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferProducer)
     : mVTunnel(NULL),
-      mStrideUsage(0) {
+      mUsage64Bit(0) {
     mNativeWindow = new Surface(bufferProducer, true);
 }
 
@@ -293,10 +293,9 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
 
     UINT64 usage64 = usage;
 
-    if (mStrideUsage > 0) {
-        usage64 &= ~RK_GRALLOC_USAGE_SPECIFY_STRIDE;
-        usage64 |= mStrideUsage;
-        ALOGD("use align usage 0x%llx", (long long)usage64);
+    if (mUsage64Bit > 0) {
+        usage64 |= (mUsage64Bit & 0xFFFFFFFF00000000);
+        ALOGD("use 64bit usage 0x%llx", (long long)usage64);
     }
 
     return native_window_set_usage(mNativeWindow.get(), usage64);;
@@ -481,6 +480,26 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
 
         ret = RTVdecExtendFeature::configFrameHdrDynamicMeta(handle, offset);
       } break;
+      case RT_SURFACE_CMD_GET_OS_USAGE_INFO : {
+        RTUsageInfo *usageInfo = (RTUsageInfo *)param;
+        switch (usageInfo->key) {
+#if (GRALLOC_VERSION == 4)
+          case RT_USAGE_STRIDE_SUPPORT: {
+            usageInfo->value = 1;
+            ret = RT_OK;
+          } break;
+#endif
+#ifdef GRALLOC_USAGE_DYNAMIC_HDR
+          case RT_USAGE_HDR_META: {
+            usageInfo->value = GRALLOC_USAGE_DYNAMIC_HDR;
+            ret = RT_OK;
+          } break;
+#endif
+          default: {
+            ret = RT_ERR_UNSUPPORT;
+          } break;
+        }
+      } break;
       case RT_SURFACE_CMD_GET_HDR_META : {
 
       } break;
@@ -497,9 +516,9 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
         scaleMeta->request = RTVdecExtendFeature::checkNeedScale(handle);
       } break;
 #if (GRALLOC_VERSION == 4)
-      case RT_SURFACE_CMD_SET_STRIDE_USAGE: {
+      case RT_SURFACE_CMD_SET_64BIT_USAGE: {
         UINT64 usage = *((UINT64 *)param);
-        mStrideUsage = usage;
+        mUsage64Bit = usage;
         ret = RT_OK;
       } break;
 #endif
