@@ -36,9 +36,9 @@
 #define PERFORM_GET_BUFFER_ID                                0x0810001B
 #define PERFORM_GET_USAGE                                    0x0feeff03
 
-#define CHECK_RUNTIME(const char* caller)\
+#define CHECK_RUNTIME(caller)\
 do{\
-    if(!mGralloc || !mGralloc->perform) {\
+    if (!mGralloc || !mGralloc->perform) {\
         ALOGE("failed to %s in error state", caller); \
         return -1; \
 }} while (0)
