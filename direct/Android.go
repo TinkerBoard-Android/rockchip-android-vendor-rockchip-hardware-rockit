@@ -9,7 +9,6 @@ import (
         "os"
         "path"
         "runtime"
-        "strings"
 )
 
 func init() {
@@ -57,8 +56,13 @@ func Defaults(ctx android.LoadHookContext) {
 
 func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var src []string
+    var version string
+    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
 
-    if (strings.EqualFold(ctx.AConfig().Getenv("TARGET_RK_GRALLOC_VERSION"), "4")) {
+    if (version == "") {
+        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
+    }
+    if (version == "4") {
         src = append(src, "RTGralloc4.cpp")
     } else {
         src = append(src, "RTGrallocOrigin.cpp")
@@ -69,18 +73,28 @@ func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
 
 func getCflags(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var cppflags []string
-    grallocVersion := ctx.AConfig().Getenv("TARGET_RK_GRALLOC_VERSION")
+    var version string
+    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
+
+    if (version == "") {
+        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
+    }
 
     cppflags = append(cppflags, fmt.Sprintf("-DPLATFORM_VERSION=%d", platformVersionInt))
-    cppflags = append(cppflags, fmt.Sprintf("-DGRALLOC_VERSION=%s", grallocVersion))
+    cppflags = append(cppflags, fmt.Sprintf("-DGRALLOC_VERSION=%s", version))
 
     return cppflags
 }
 
 func getSharedLibs(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var libs []string
+    var version string
+    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
 
-    if (strings.EqualFold(ctx.AConfig().Getenv("TARGET_RK_GRALLOC_VERSION"), "4") ) {
+    if (version == "") {
+        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
+    }
+    if (version == "4") {
         libs = append(libs, "libhidlbase")
         libs = append(libs, "libgralloctypes")
         libs = append(libs, "android.hardware.graphics.mapper@4.0")

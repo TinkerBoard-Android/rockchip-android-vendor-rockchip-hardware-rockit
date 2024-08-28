@@ -130,7 +130,7 @@ status_t RockitPlayerManager::setDataSource(
 
     if (headers != NULL) {
         ConvertHttpHeaders(headers, &httpHeaders);
-        return (status_t)mCtx->mPlayer->setDataSource(NULL, url, httpHeaders.string());
+        return (status_t)mCtx->mPlayer->setDataSource(NULL, url, httpHeaders.c_str());
     } else {
         return (status_t)mCtx->mPlayer->setDataSource(NULL, url, NULL);
     }
@@ -338,14 +338,14 @@ status_t RockitPlayerManager::getUriFromFd(int fd, char **uri) {
     String8     path;
 
     path.appendFormat("/proc/%d/fd/%d", getpid(), fd);
-    if ((uriSize = readlink(path.string(), uriTmp, sizeof(uriTmp) - 1)) < 0) {
+    if ((uriSize = readlink(path.c_str(), uriTmp, sizeof(uriTmp) - 1)) < 0) {
         return BAD_VALUE;
     } else {
         uriTmp[uriSize] = '\0';
     }
 
     path = uriTmp;
-    ptr  = path.string();
+    ptr  = path.c_str();
     ALOGD("getUriFromFd ptr: %p, uriSize: %zu, uri: %s *uri: %p uri: %p",
            ptr, uriSize, ptr, *uri, uri);
     memcpy(*uri, ptr, uriSize);

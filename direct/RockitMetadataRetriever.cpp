@@ -222,7 +222,7 @@ status_t RockitMetadataRetriever::setDataSource(
     clearMetadata();
 
     prepareUrlHeader(headers, &str);
-    int ret = mCtx->mRetriever->setDataSource(url, str.string());
+    int ret = mCtx->mRetriever->setDataSource(url, str.c_str());
     return (ret == 0) ? OK : UNKNOWN_ERROR;
 }
 
@@ -392,7 +392,7 @@ const char* RockitMetadataRetriever::extractMetadata(int keyCode) {
         return NULL;
     }
 
-    return mMetaData.valueAt(index).string();
+    return mMetaData.valueAt(index).c_str();
 }
 
 void RockitMetadataRetriever::parseMetaData() {
@@ -583,7 +583,7 @@ void RockitMetadataRetriever::parseMetaData() {
     // To save the language codes for all timed text tracks
     // If multiple text tracks present, the format will look
     // like "eng:chi"
-    if (!timedTextLang.isEmpty()) {
+    if (strlen(timedTextLang.c_str()) != 0) {
         mMetaData.add(METADATA_KEY_TIMED_TEXT_LANGUAGES, timedTextLang);
     }
 

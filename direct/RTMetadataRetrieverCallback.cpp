@@ -335,7 +335,13 @@ sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
     uint32_t tileHeight = 0;
 
     //ALOGE("file: %s func %s line %d bitDepth %d",__FILE__,__FUNCTION__,__LINE__,bitDepth);
-#if PLATFORM_VERSION >= 13
+#if PLATFORM_VERSION >= 15
+    uint32_t displayLeft = 0;
+    uint32_t displayTop = 0;
+    int bitDepth = ctx->mBitDepth;
+    VideoFrame frame(width, height, displayWidth, displayHeight, displayLeft, displayTop,
+            tileWidth, tileHeight, rotation, bpp, bitDepth, true/*hasData*/, 0/*iccSize*/);
+#elif PLATFORM_VERSION >= 13
     int bitDepth = ctx->mBitDepth;
     VideoFrame frame(width, height, displayWidth, displayHeight,
             tileWidth, tileHeight, rotation, bpp, bitDepth, true/*hasData*/, 0/*iccSize*/);
