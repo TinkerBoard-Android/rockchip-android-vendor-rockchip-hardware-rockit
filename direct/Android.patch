@@ -1,0 +1,81 @@
+diff --git a/direct/Android.bp b/direct/Android.bp
+index 8991a6a..255655d 100644
+--- a/direct/Android.bp
++++ b/direct/Android.bp
+@@ -1,25 +1,40 @@
+-bootstrap_go_package {
+-    name: "soong-rockit",
+-    pkgPath: "android/soong/rockit",
+-    deps: [
+-        "blueprint",
+-        "blueprint-pathtools",
+-        "soong",
+-        "soong-android",
+-        "soong-cc",
+-        "soong-genrule",
++soong_config_module_type {
++    name: "rockit_rockchip_soong_gen_defaults",
++    module_type: "cc_defaults",
++    config_namespace: "graphic_rockchip",
++    bool_variables: [
++        "gralloc_version",
+     ],
+-    srcs: [
+-          "Android.go",
+-    ],
+-    pluginFor: ["soong_build"],
++    properties: ["cflags", "shared_libs", "srcs"],
+ }
+ 
+-
+-cc_rockit {
+-   name: "cc_rockit_defaults"
++rockit_rockchip_soong_gen_defaults {
++    name: "rockit_rockchip_gen_defaults",
++    soong_config_variables: {
++        gralloc_version: {
++            cflags: ["-DGRALLOC_VERSION=4"],
++            shared_libs: [
++                "libhidlbase",
++                "libgralloctypes",
++                "android.hardware.graphics.mapper@4.0",
++            ],
++            srcs: [
++                "RTGralloc4.cpp",
++            ],
++            conditions_default: {
++                cflags: ["-DGRALLOC_VERSION=0"],
++                srcs: [
++                    "RTGrallocOrigin.cpp",
++                ],
++                shared_libs: [],
++            },
++        },
++    },
+ }
+ 
++
++
++
+ cc_library_shared {
+     srcs: [
+         "RockitPlayer.cpp",
+@@ -53,7 +68,6 @@ cc_library_shared {
+         "libdrm",
+         "libbinder",
+         "libhardware",
+-   //     "librockit_ext_codec",
+     ],
+ 
+     header_libs: [
+@@ -91,8 +105,9 @@ cc_library_shared {
+ 
+     name: "librockit_interface",
+     defaults: [
+-        "cc_rockit_defaults"
++        "rockit_rockchip_gen_defaults",
+     ],
+ 
+ }
+ 
++

@@ -1,0 +1,33 @@
+//
+// Copyright (c) 2020 Rockchip Electronics Co., Ltd
+//
+cc_binary {
+    name: "rockchip.hardware.rockit-service",
+    relative_install_path: "hw",
+    init_rc: ["rockit-aidl-rockchip.rc"],
+    vintf_fragments: ["rockit-aidl-rockchip.xml"],
+    vendor: true,
+    shared_libs: [
+        "libbase",
+        "liblog",
+        "libbinder_ndk",
+        "libbinder",
+        "libutils",
+        "libcutils",
+        "libmpp",
+        "rockchip.hardware.rockit-V1-ndk",
+    ],
+
+    static_libs: [
+        "libaidlcommonsupport",
+    ],
+
+    srcs: [
+        "main.cpp",
+        "RockitHwMpi.cpp",
+    ],
+
+    cflags: [
+        "-Wno-error",
+    ],
+}

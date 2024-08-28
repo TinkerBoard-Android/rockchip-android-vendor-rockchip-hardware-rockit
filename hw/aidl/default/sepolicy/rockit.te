@@ -1,0 +1,25 @@
+type vendor-rockit-default, domain;
+type vendor-rockit-default_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(vendor-rockit-default)
+
+binder_use(vendor-rockit-default)
+
+hal_attribute(rockit)
+hal_server_domain(vendor-rockit-default, hal_rockit)
+
+hal_attribute_service(hal_rockit, hal_rockit_service)
+
+binder_call(hal_rockit_client, hal_rockit_server)
+binder_call(hal_rockit_server, hal_rockit_client)
+binder_call(hal_rockit_server, servicemanager)
+binder_call(mediaserver, hal_rockit_server)
+binder_call(hal_rockit_server, mediaserver)
+
+
+
+allow vendor-rockit-default { ion_device video_device }:chr_file rw_file_perms;
+allow vendor-rockit-default sysfs_dev:file r_file_perms;
+allow vendor-rockit-default sysfs_dmc:file rw_file_perms;
+
+hal_client_domain(mediaserver, hal_rockit)

@@ -18,6 +18,7 @@
 #define ANDROID_RT_HW_DEFINE_H
 
 #include <sys/types.h>
+#include <cutils/native_handle.h>
 
 typedef struct base_handle {
     int version;        /* sizeof(native_handle_t) */
@@ -27,7 +28,7 @@ typedef struct base_handle {
 } base_handle_t;
 
 struct RockitBufferHandle {
-    base_handle baseHandle;
+    base_handle_t baseHandle;
 
     int shareFd;
     int size;

@@ -18,18 +18,18 @@
  * This class defines the interfaces for external use
  *
  ******************************************              **********************************
- *                 System                 *              *           Vendor               *
+ *                 System                 *              *          Vendor                *
  *                                        *              *                                *
  *                                        *              *                                *
  * rockit                                 *              *                                *
  *   |                                    *              *                                *
- *   ----->RockitHwClientInterface        *              *         RockitHwService        *
- *                   |                    *     HIDL     *                |               *
- *                   ----->RockitHwClient------------------------  RockitHwManager        *
- *                                        *              *                |               *
- *                                        *              *      --------------------      *
- *                                        *              *      |    |    |    |   |      *
- *                                        *              *      MPI MPP VPUAPI RGA others *
+ *   ----->RockitHwClientInterface        *              *                
+ *                   |                    *     AIDL     *                                *
+ *                   ----->RockitHwClient---------------------------> Mpi                 *
+ *                                        *              *                                *
+ *                                        *              *                                *
+ *                                        *              *                                *
+ *                                        *              *                                *
  *                                        *              *                                *
  *        MediaPlayer Process             *              *                                *
  *                                        *              *                                *

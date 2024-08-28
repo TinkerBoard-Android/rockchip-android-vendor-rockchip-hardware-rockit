@@ -1,0 +1,39 @@
+//
+// Copyright (c) 2024 Rockchip Electronics Co., Ltd
+//
+cc_library_shared {
+    name: "librockit_hw_client@1.0",
+    defaults: ["hidl_defaults"],
+    srcs: [
+        "RockitHwClient.cpp",
+        "RockitHwClientInterface.cpp",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "rockchip.hardware.rockit-V1-ndk",
+        "libcutils",
+        "libhidlbase",
+        "liblog",
+        "libutils",
+        "libgui",
+        "libui",
+        "libbinder",
+        "rockchip.hardware.rockit.hw@1.0",
+    ],
+
+    header_libs: [
+        "libsystem_headers",
+        "libhardware_headers",
+        "libmedia_headers",
+    ],
+
+    static_libs: [
+        "libaidlcommonsupport",
+    ],
+
+    cflags: [
+        "-Werror",
+    ],
+}
