@@ -360,6 +360,48 @@ sp<IMemory> RockitMetadataRetriever::getImageRectAtIndex(
     return NULL;
 }
 
+const char* RockitMetadataRetriever::getMimeTypeFromRTCodecId(int rtCodecId) {
+    typedef struct {
+        int32_t     rtCodecId;
+        const char *mime;
+    } MCACodecInfo;
+
+    static MCACodecInfo kMCACodecInfoMap[] = {
+        { RT_VIDEO_ID_MPEG2VIDEO,    "video/mpeg2" },
+        { RT_VIDEO_ID_H263,          "video/3gpp" },
+        { RT_VIDEO_ID_MPEG4,         "video/mp4v-es" },
+        { RT_VIDEO_ID_WMV,           "video/x-ms-wmv" },
+        { RT_VIDEO_ID_AVC,           "video/avc" },
+        { RT_VIDEO_ID_MJPEG,         "video/mjpeg" },
+        { RT_VIDEO_ID_JPEG,          "video/mjpeg" },
+        { RT_VIDEO_ID_VP8,           "video/x-vnd.on2.vp8" },
+        { RT_VIDEO_ID_VP9,           "video/x-vnd.on2.vp9" },
+        { RT_VIDEO_ID_HEVC,          "video/hevc" },
+        { RT_VIDEO_ID_VC1,           "video/wvc1" },
+        { RT_VIDEO_ID_AVS,           "video/avs" },
+        { RT_VIDEO_ID_AVS2,          "video/avs2" },
+        { RT_VIDEO_ID_AV1,           "video/av1" },
+    };
+
+    static const size_t kNumCodecInfo =
+        sizeof(kMCACodecInfoMap) / sizeof(kMCACodecInfoMap[0]);
+
+    bool found = false;
+    UINT32 i = 0;
+    for (i = 0; i < kNumCodecInfo; i++) {
+        if (rtCodecId == kMCACodecInfoMap[i].rtCodecId) {
+            found = true;
+            break;
+        }
+    }
+
+    if (found) {
+        return kMCACodecInfoMap[i].mime;
+    } else {
+        return "unknown";
+    }
+}
+
 MediaAlbumArt* RockitMetadataRetriever::extractAlbumArt() {
     Mutex::Autolock autoLock(mLock);
     if (!check())
@@ -507,9 +549,11 @@ void RockitMetadataRetriever::parseMetaData() {
 
     bool hasAudio = false;
     bool hasVideo = false;
+    int32_t videoCodecId = -1;
     int32_t videoWidth = -1;
     int32_t videoHeight = -1;
     int32_t videoFrameCount = 0;
+    float videoFrameRate = 0.0f;
     int32_t audioBitrate = -1;
     int32_t rotationAngle = -1;
     int32_t imageCount = 0;
@@ -544,8 +588,10 @@ void RockitMetadataRetriever::parseMetaData() {
                       __FUNCTION__, sampleRate, bitsPerSample);
             } else if (!hasVideo && (trackInfor[i].mCodecType == RTTRACK_TYPE_VIDEO)) {
                 hasVideo = true;
+                videoCodecId = trackInfor[i].mCodecID;
                 videoWidth = trackInfor[i].mWidth;
                 videoHeight = trackInfor[i].mHeight;
+                videoFrameRate = trackInfor[i].mFrameRate;
                 rotationAngle = reserved[RES_VIDEO_ROTATION];
                 Debug("%s: w(%d) x h(%d), rotationAngle = %d",
                       __FUNCTION__, videoWidth, videoHeight, rotationAngle);
@@ -604,11 +650,16 @@ void RockitMetadataRetriever::parseMetaData() {
     if (hasVideo) {
         mMetaData.add(METADATA_KEY_HAS_VIDEO, String8("yes"));
 
+        mMetaData.add(METADATA_KEY_MIMETYPE, String8(getMimeTypeFromRTCodecId(videoCodecId)));
+
         sprintf(tmp, "%d", videoWidth);
         mMetaData.add(METADATA_KEY_VIDEO_WIDTH, String8(tmp));
 
         sprintf(tmp, "%d", videoHeight);
         mMetaData.add(METADATA_KEY_VIDEO_HEIGHT, String8(tmp));
+
+        sprintf(tmp, "%f", videoFrameRate);
+        mMetaData.add(METADATA_KEY_CAPTURE_FRAMERATE, String8(tmp));
 
         sprintf(tmp, "%d", rotationAngle);
         mMetaData.add(METADATA_KEY_VIDEO_ROTATION, String8(tmp));
