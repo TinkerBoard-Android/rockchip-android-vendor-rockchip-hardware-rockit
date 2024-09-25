@@ -24,8 +24,14 @@ func Defaults(ctx android.LoadHookContext) {
     platformVersion := ctx.AConfig().PlatformVersionName()
     platformVersionInt, err := strconv.Atoi(*(*string)(unsafe.Pointer(&platformVersion)))
     if err != nil {
-        fmt.Printf("rockit cannot get platformVersion, %q could not be parsed as an integer\n", platformVersion)
-        panic(1)
+        if platformVersion == "VanillaIceCream" {
+            platformVersionInt = 15
+        } else if platformVersion == "Baklava" {
+            platformVersionInt = 16
+        } else {
+            fmt.Printf("rockit cannot get platformVersion, %q could not be parsed as an integer\n", platformVersion)
+            panic(1)
+        }
     }
 
     fmt.Printf("platformVersion android %q\n", platformVersion)
