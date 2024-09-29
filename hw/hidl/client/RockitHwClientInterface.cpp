@@ -19,9 +19,13 @@
 
 #include "include/RockitHwClientInterface.h"
 #include "include/RockitHwClient.h"
+
+
 #include <utils/Log.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+
+#include <media/Metadata.h>
 
 namespace android
 {
@@ -33,6 +37,7 @@ RockitHwClientInterface::RockitHwClientInterface() {
 RockitHwClientInterface::~RockitHwClientInterface() {
     if (mClient) {
         mClient->reset();
+
         delete mClient;
         mClient = NULL;
     }

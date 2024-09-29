@@ -19,27 +19,12 @@
 
 #include <sys/types.h>
 
-#include <aidl/rockchip/hardware/rockit/RockitAidlHWParamPairs.h>
-#include <aidl/rockchip/hardware/rockit/RockitAidlHWBuffer.h>
-#include <aidl/rockchip/hardware/rockit/RockitAidlHWType.h>
-
-#include "RockitHwDefine.h"
-
 #include <rockchip/hardware/rockit/hw/1.0/types.h>
-
-using aidl::rockchip::hardware::rockit::RockitAidlHWParamPairs;
-using aidl::rockchip::hardware::rockit::RockitAidlHWBuffer;
-using aidl::rockchip::hardware::rockit::RockitAidlHWType;
-
-using namespace ::rockchip::hardware::rockit::hw::V1_0;
+#include "RockitHwDefine.h"
 
 namespace android {
 
-struct RockitHWBufferList {
-    uint32_t            size;
-    //vec<RockitHWBuffer> bufferList;
-    /* add more here if need */
-};
+using namespace ::rockchip::hardware::rockit::hw::V1_0;
 
 class RockitHwClient {
 public:
@@ -58,22 +43,14 @@ public:
     virtual int reset();
 
 protected:
-    static void AidlRTBuffer2HwBuffer(RTHWBuffer& rt, RockitAidlHWBuffer& hw);
-    static void AidlHwBuffer2RTBuffer (const RockitAidlHWBuffer& hw, RTHWBuffer* rt);
-    static void AidlRTHWParam2RockitHWParam(RockitAidlHWParamPairs& hw, RTHWParamPairs* rt);
-    static void AidlRockitHWParam2RTHWParam(const RockitAidlHWParamPairs& hw, RTHWParamPairs& rt);
-    virtual void initRTHWBuffer(RTHWBuffer* rt);
-
-    /* Hidl param*/
     static void RTBuffer2HwBuffer(RTHWBuffer& rt, RockitHWBuffer& hw);
     static void HwBuffer2RTBuffer (const RockitHWBuffer& hw, RTHWBuffer* rt);
     static void RTHWParam2RockitHWParam(RockitHWParamPairs& hw, RTHWParamPairs* rt);
     static void RockitHWParam2RTHWParam(const RockitHWParamPairs& hw, RTHWParamPairs& rt);
+    virtual void initRTHWBuffer(RTHWBuffer* rt);
 
 protected:
     void    *mCtx;
-    bool    mUseAidl;
-
 };
 
 }

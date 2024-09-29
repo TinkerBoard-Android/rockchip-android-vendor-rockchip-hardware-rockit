@@ -1,5 +1,0 @@
-service vendor.rockit.aidl.demo /vendor/bin/hw/rockchip.hardware.rockit-service
-    interface aidl rockchip.hardware.rockit.IRockitHwMpi/default
-    class hal
-    user root
-    group system
