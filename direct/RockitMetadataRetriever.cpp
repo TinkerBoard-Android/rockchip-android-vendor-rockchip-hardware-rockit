@@ -25,6 +25,7 @@
 #include <media/IMediaHTTPService.h>
 #include <media/openmax/OMX_IVCommon.h>
 #include <media/CharacterEncodingDetector.h>
+#include <media/stagefright/foundation/ColorUtils.h>
 
 #include "RTLibDefine.h"
 #include "rt_metadata.h"
@@ -57,6 +58,7 @@ enum RockitRetrieverMetaKey {
     RETRIEVER_KEY_TRACKINFOR,
     RETRIEVER_KEY_DURATION,
     RETRIEVER_KEY_GET_ALBUMART,
+    RETRIEVER_KEY_COLOR_ASPECT,
 };
 
 RockitMetadataRetriever::RockitMetadataRetriever() {
@@ -667,6 +669,43 @@ void RockitMetadataRetriever::parseMetaData() {
         if (videoFrameCount > 0) {
             sprintf(tmp, "%d", videoFrameCount);
             mMetaData.add(METADATA_KEY_VIDEO_FRAME_COUNT, String8(tmp));
+        }
+
+        meta->clear();
+        meta->setInt32(kRetrieverKey, RETRIEVER_KEY_COLOR_ASPECT);
+        ret = mCtx->mRetriever->query(meta);
+        if (ret == 0) {
+            int32_t colorTrc = 0, colorPrimaries = 0;
+            int32_t colorSpace = 0, colorRange = 0, fullRange = 0;
+            int32_t setRange = 0, setStandard = 0, setTransfer = 0;
+            ColorAspects sfAspects;
+
+            meta->findInt32(kKeyVCodecColorTransfer, &colorTrc);
+            meta->findInt32(kKeyVCodecColorPrimary,  &colorPrimaries);
+            meta->findInt32(kKeyVCodecColorSpace,    &colorSpace);
+            meta->findInt32(kKeyVCodecColorRange,    &colorRange);
+
+            fullRange = (colorRange == 2 /*RTCOL_RANGE_JPEG */) ? 1 : 0;
+
+            ColorUtils::convertIsoColorAspectsToCodecAspects(
+                    colorPrimaries, colorTrc, colorSpace, fullRange, sfAspects);
+
+            ALOGV("set colorAspects (R:%d(%s), P:%d(%s), M:%d(%s), T:%d(%s))",
+                   sfAspects.mRange, asString(sfAspects.mRange),
+                   sfAspects.mPrimaries, asString(sfAspects.mPrimaries),
+                   sfAspects.mMatrixCoeffs, asString(sfAspects.mMatrixCoeffs),
+                   sfAspects.mTransfer, asString(sfAspects.mTransfer));
+
+            // aspects are normally communicated in ColorAspects
+            ColorUtils::convertCodecColorAspectsToPlatformAspects(
+                    sfAspects, &setRange, &setStandard, &setTransfer);
+
+            sprintf(tmp, "%d", setRange);
+            mMetaData.add(METADATA_KEY_COLOR_RANGE, String8(tmp));
+            sprintf(tmp, "%d", setStandard);
+            mMetaData.add(METADATA_KEY_COLOR_STANDARD, String8(tmp));
+            sprintf(tmp, "%d", setTransfer );
+            mMetaData.add(METADATA_KEY_COLOR_TRANSFER, String8(tmp));
         }
     }
 

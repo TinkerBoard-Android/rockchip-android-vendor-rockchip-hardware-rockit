@@ -53,6 +53,7 @@ cc_library_shared {
         "libdrm",
         "libbinder",
         "libhardware",
+        "libstagefright_foundation", // for ColorUtils
    //     "librockit_ext_codec",
     ],
 
