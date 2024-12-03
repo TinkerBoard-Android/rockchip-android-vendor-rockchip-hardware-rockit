@@ -9,6 +9,7 @@ import (
         "os"
         "path"
         "runtime"
+        "strings"
 )
 
 func init() {
@@ -82,6 +83,9 @@ func getCflags(ctx android.BaseContext, platformVersionInt int) ([]string) {
 
     cppflags = append(cppflags, fmt.Sprintf("-DPLATFORM_VERSION=%d", platformVersionInt))
     cppflags = append(cppflags, fmt.Sprintf("-DGRALLOC_VERSION=%s", version))
+    if (strings.EqualFold(ctx.Config().Getenv("BOARD_VENDOR_GPU_PLATFORM"), "midgard")) {
+        cppflags = append(cppflags, "-DRK_NV12_10_TO_P010_BY_NEON=1")
+    }
 
     return cppflags
 }

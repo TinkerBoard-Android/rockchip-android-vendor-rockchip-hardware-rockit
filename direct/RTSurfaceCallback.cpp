@@ -293,6 +293,11 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
 
     UINT64 usage64 = usage;
 
+#if RK_NV12_10_TO_P010_BY_NEON
+    // For 3288 and 3399, Setting buffer with cache can reduce the time
+    // required for SurfaceFlinger_NV12-10bit to 16bit conversion
+    usage64 |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
+#endif
     if (mUsage64Bit > 0) {
         usage64 |= (mUsage64Bit & 0xFFFFFFFF00000000);
         ALOGD("use 64bit usage 0x%llx", (long long)usage64);
