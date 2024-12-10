@@ -298,6 +298,14 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
     // required for SurfaceFlinger_NV12-10bit to 16bit conversion
     usage64 |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
 #endif
+
+#if (GRALLOC_VERSION == 4)
+    /* filter out possible invalid usage in gralloc 4.0 */
+    if (usage64 & 0x3000000) {
+        usage64 &= ~0x3000000;
+    }
+#endif
+
     if (mUsage64Bit > 0) {
         usage64 |= (mUsage64Bit & 0xFFFFFFFF00000000);
         ALOGD("use 64bit usage 0x%llx", (long long)usage64);
