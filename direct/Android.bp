@@ -78,7 +78,12 @@ cc_library_shared {
 
     local_include_dirs: [
         "include",
-        "include/vtunnel",],
+        "include/vtunnel",
+    ],
+
+    export_include_dirs: [
+        "include",
+    ],
 
     export_shared_lib_headers: [
         "libui",
