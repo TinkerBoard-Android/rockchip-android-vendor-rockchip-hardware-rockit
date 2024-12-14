@@ -9,7 +9,6 @@ import (
         "os"
         "path"
         "runtime"
-        "strings"
 )
 
 func init() {
@@ -57,16 +56,9 @@ func Defaults(ctx android.LoadHookContext) {
 
 func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var src []string
-    var version string
-    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
 
-    if (version == "") {
-        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
-    }
-    if (version == "4") {
+    if (platformVersionInt >= 11) {
         src = append(src, "RTGralloc4.cpp")
-    } else {
-        src = append(src, "RTGrallocOrigin.cpp")
     }
 
     return src
@@ -74,34 +66,19 @@ func getSrcs(ctx android.BaseContext, platformVersionInt int) ([]string) {
 
 func getCflags(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var cppflags []string
-    var version string
-    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
-
-    if (version == "") {
-        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
-    }
 
     cppflags = append(cppflags, fmt.Sprintf("-DPLATFORM_VERSION=%d", platformVersionInt))
-    cppflags = append(cppflags, fmt.Sprintf("-DGRALLOC_VERSION=%s", version))
-    if (strings.EqualFold(ctx.Config().Getenv("BOARD_VENDOR_GPU_PLATFORM"), "midgard")) {
-        cppflags = append(cppflags, "-DRK_NV12_10_TO_P010_BY_NEON=1")
-    }
 
     return cppflags
 }
 
 func getSharedLibs(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var libs []string
-    var version string
-    version = ctx.Config().Getenv("TARGET_RK_GRALLOC_VERSION")
 
-    if (version == "") {
-        version = ctx.Config().VendorConfig("graphic_rockchip").String("gralloc_version")
-    }
-    if (version == "4") {
+    if (platformVersionInt >= 11) {
+        libs = append(libs, "android.hardware.graphics.mapper@4.0")
         libs = append(libs, "libhidlbase")
         libs = append(libs, "libgralloctypes")
-        libs = append(libs, "android.hardware.graphics.mapper@4.0")
     }
 
     return libs
@@ -132,7 +109,7 @@ func getHeaders(ctx android.BaseContext, platformVersionInt int) ([]string) {
 
     err = os.Symlink(sourceFile, destinationFile)
     if err != nil {
-       fmt.Println("Link Error: ", err)
+        fmt.Println("Link Error: ", err)
     }
 
     if (platformVersionInt >= 12 ) {
@@ -155,10 +132,6 @@ func getExportHeaders(ctx android.BaseContext, platformVersionInt int) ([]string
 func getStatic_libs(ctx android.BaseContext, platformVersionInt int) ([]string) {
     var libs []string
 
-    if (platformVersionInt >= 14 ) {
-        libs = append(libs, "libstagefright_foundation")
-    }
-
     return libs
 }
 
@@ -171,5 +144,4 @@ func getCurrentAbsolutePath() string {
     }
 
     return abPath
-
 }

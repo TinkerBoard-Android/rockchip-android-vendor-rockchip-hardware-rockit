@@ -47,8 +47,8 @@ RTSubteSink::RTSubteSink() {
     mGpuType = RK_GPU_MALI;
 
     // the gpu' ip of 3368 is g6110, and other chips is mali
-    RKChipInfo *chipInfo = getChipName();
-    if (chipInfo != NULL && (chipInfo->type == RK_CHIP_3368 || chipInfo->type == RK_CHIP_3368H)) {
+    if (RTChipCapDef::get()->getChipType() == RK_CHIP_3368 ||
+        RTChipCapDef::get()->getChipType() == RK_CHIP_3368H) {
         mGpuType = RK_GPU_G6110;
     }
 }

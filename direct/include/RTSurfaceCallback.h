@@ -67,6 +67,7 @@ class RTSurfaceCallback : public RTSurfaceInterface {
     RTVideoTunnel          *mVTunnel;
     sp<ANativeWindow>       mNativeWindow;
     UINT64                  mUsage64Bit;
+    UINT32                  mGrallocVersion;
 };
 }
 #endif  // ROCKIT_DIRECT_RTSURFACECALLBACK_H_

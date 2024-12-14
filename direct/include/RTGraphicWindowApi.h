@@ -28,8 +28,7 @@
 #include <ui/Size.h>
 #include <binder/IBinder.h>
 
-namespace android
-{
+namespace android {
 
 enum RTOrientation {
     ORIENTATION_0 = 0,
@@ -37,10 +36,12 @@ enum RTOrientation {
     ORIENTATION_180 = 2,
     ORIENTATION_270 = 3
 };
+
 struct ADisplayMode {
     ui::Size resolution;
     int orientation;
 };
+
 using Transaction = SurfaceComposerClient::Transaction;
 
 class GraphicWindowApi {
@@ -48,19 +49,19 @@ public:
     GraphicWindowApi();
     virtual     ~GraphicWindowApi();
 
-    static void                     SetSwapInterval(ANativeWindow* window, int interval);
-    static void                     SetColorSpace(ANativeWindow* window, int trc);
+    static void         SetSwapInterval(ANativeWindow* window, int interval);
+    static void         SetColorSpace(ANativeWindow* window, int trc);
     //SurfaceComposerClient&SurfaceControl
-    static void                     OpenSurfaceTransaction();
-    static void                     SetSurfacePosition(const sp<SurfaceControl>& sc, Transaction *t, float x, float y);
-    static void                     SetSurfaceSize(const sp<SurfaceControl>& sc, Transaction *t, uint32_t w, uint32_t h);
-    static void                     SetSurfaceLayer(const sp<SurfaceControl>& sc, Transaction *t, int32_t z);
-    static void                     SetSurfaceLayerStack(const sp<SurfaceControl>& sc, Transaction *t, uint32_t layerStackId);
-    static void                     ShowSurface(const sp<SurfaceControl>& sc, Transaction *t);
-    static void                     HideSurface(const sp<SurfaceControl>& sc, Transaction *t);
-    static void                     CloseSurfaceTransaction(Transaction *t);
-    static status_t                 getDisplayMode(const sp<IBinder>& display, ADisplayMode *AMode);
-    static sp<IBinder>              getDisplayToken();
+    static void         OpenSurfaceTransaction();
+    static void         SetSurfacePosition(const sp<SurfaceControl>& sc, Transaction *t, float x, float y);
+    static void         SetSurfaceSize(const sp<SurfaceControl>& sc, Transaction *t, uint32_t w, uint32_t h);
+    static void         SetSurfaceLayer(const sp<SurfaceControl>& sc, Transaction *t, int32_t z);
+    static void         SetSurfaceLayerStack(const sp<SurfaceControl>& sc, Transaction *t, uint32_t layerStackId);
+    static void         ShowSurface(const sp<SurfaceControl>& sc, Transaction *t);
+    static void         HideSurface(const sp<SurfaceControl>& sc, Transaction *t);
+    static void         CloseSurfaceTransaction(Transaction *t);
+    static status_t     getDisplayMode(const sp<IBinder>& display, ADisplayMode *AMode);
+    static sp<IBinder>  getDisplayToken();
 };
 }
 

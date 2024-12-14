@@ -79,6 +79,8 @@ private:
     RockitMetadataRetriever(const RockitMetadataRetriever &);
     RockitMetadataRetriever &operator=(const RockitMetadataRetriever &);
 
+    const char* getMimeTypeFromRTCodecId(int rtCodecId);
+
     // Delete album art and clear metadata.
     void clearMetadata();
     void clearRTMetadata();

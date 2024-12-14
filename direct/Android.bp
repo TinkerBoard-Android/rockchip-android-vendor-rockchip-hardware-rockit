@@ -10,17 +10,18 @@ bootstrap_go_package {
         "soong-genrule",
     ],
     srcs: [
-          "Android.go",
+        "Android.go",
     ],
     pluginFor: ["soong_build"],
 }
 
-
 cc_rockit {
-   name: "cc_rockit_defaults"
+    name: "cc_rockit_defaults"
 }
 
 cc_library_shared {
+    name: "librockit_interface",
+
     srcs: [
         "RockitPlayer.cpp",
         "RockitPlayerInterface.cpp",
@@ -36,6 +37,7 @@ cc_library_shared {
         "RTVdecExtendFeature.cpp",
         "RockitExtCodecRegister.cpp",
         "RTVideoTunnel.cpp",
+        "RTGrallocOrigin.cpp",
         "RTGrallocOps.cpp",
     ],
 
@@ -53,7 +55,7 @@ cc_library_shared {
         "libdrm",
         "libbinder",
         "libhardware",
-        "libstagefright_foundation", // for ColorUtils
+        "libstagefright_foundation",
    //     "librockit_ext_codec",
     ],
 
@@ -95,10 +97,8 @@ cc_library_shared {
         "-Wall",
     ],
 
-    name: "librockit_interface",
     defaults: [
         "cc_rockit_defaults"
     ],
-
 }
 

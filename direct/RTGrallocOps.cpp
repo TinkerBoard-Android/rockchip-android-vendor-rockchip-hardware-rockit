@@ -20,18 +20,21 @@
 #include <utils/Log.h>
 
 #include "RTGrallocOps.h"
-
-#if (GRALLOC_VERSION == 4)
-#include "RTGralloc4.h"
-#else
 #include "RTGrallocOrigin.h"
+#if PLATFORM_VERSION >= 11
+#include "RTGralloc4.h"
 #endif
+#include "RTChips.h"
 
 namespace android {
 
 RTGrallocOps::RTGrallocOps() {
-#if (GRALLOC_VERSION == 4)
-    mGrallocOps = RTGralloc4::getInstance();
+#if PLATFORM_VERSION >= 11
+    if (RTChipCapDef::get()->getGrallocVersion() == 4) {
+        mGrallocOps = RTGralloc4::getInstance();
+    } else {
+        mGrallocOps = RTGrallocOrigin::getInstance();
+    }
 #else
     mGrallocOps = RTGrallocOrigin::getInstance();
 #endif

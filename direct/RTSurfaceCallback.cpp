@@ -23,10 +23,13 @@
 
 #include "RTSurfaceCallback.h"
 #include "RTVdecExtendFeature.h"
+#include "RTChips.h"
 #include "RTGrallocOps.h"
 #include "rt_metadata.h"
 #include "video_tunnel_win.h"
+#if PLATFORM_VERSION >= 12
 #include "hardware/gralloc_rockchip.h"
+#endif
 
 using namespace ::android;
 
@@ -34,6 +37,7 @@ RTSurfaceCallback::RTSurfaceCallback(const sp<IGraphicBufferProducer> &bufferPro
     : mVTunnel(NULL),
       mUsage64Bit(0) {
     mNativeWindow = new Surface(bufferProducer, true);
+    mGrallocVersion = RTChipCapDef::get()->getGrallocVersion();
 }
 
 RTSurfaceCallback::~RTSurfaceCallback() {
@@ -293,18 +297,17 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
 
     UINT64 usage64 = usage;
 
-#if RK_NV12_10_TO_P010_BY_NEON
     // For 3288 and 3399, Setting buffer with cache can reduce the time
     // required for SurfaceFlinger_NV12-10bit to 16bit conversion
-    usage64 |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
-#endif
+    if (RTChipCapDef::get()->getChipType() == RK_CHIP_3399 ||
+        RTChipCapDef::get()->getChipType() == RK_CHIP_3288) {
+        usage64 |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
+    }
 
-#if (GRALLOC_VERSION == 4)
     /* filter out possible invalid usage in gralloc 4.0 */
-    if (usage64 & 0x3000000) {
+    if (mGrallocVersion == 4 && (usage64 & 0x3000000)) {
         usage64 &= ~0x3000000;
     }
-#endif
 
     if (mUsage64Bit > 0) {
         usage64 |= (mUsage64Bit & 0xFFFFFFFF00000000);
@@ -496,12 +499,14 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
       case RT_SURFACE_CMD_GET_OS_USAGE_INFO : {
         RTUsageInfo *usageInfo = (RTUsageInfo *)param;
         switch (usageInfo->key) {
-#if (GRALLOC_VERSION == 4)
           case RT_USAGE_STRIDE_SUPPORT: {
-            usageInfo->value = 1;
-            ret = RT_OK;
+            if (mGrallocVersion == 4) {
+                usageInfo->value = 1;
+                ret = RT_OK;
+            } else {
+                ret = RT_ERR_UNSUPPORT;
+            }
           } break;
-#endif
 #ifdef GRALLOC_USAGE_DYNAMIC_HDR
           case RT_USAGE_HDR_META: {
             usageInfo->value = GRALLOC_USAGE_DYNAMIC_HDR;
@@ -528,13 +533,15 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
 
         scaleMeta->request = RTVdecExtendFeature::checkNeedScale(handle);
       } break;
-#if (GRALLOC_VERSION == 4)
       case RT_SURFACE_CMD_SET_64BIT_USAGE: {
-        UINT64 usage = *((UINT64 *)param);
-        mUsage64Bit = usage;
-        ret = RT_OK;
+        if (mGrallocVersion == 4) {
+            UINT64 usage = *((UINT64 *)param);
+            mUsage64Bit = usage;
+            ret = RT_OK;
+        } else {
+            ret = RT_ERR_UNSUPPORT;
+        }
       } break;
-#endif
       default : {
         ret = RT_ERR_UNSUPPORT;
       } break;
