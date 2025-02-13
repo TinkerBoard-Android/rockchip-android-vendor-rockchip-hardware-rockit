@@ -49,6 +49,7 @@ RTSurfaceCallback::~RTSurfaceCallback() {
     ALOGD("~RTSurfaceCallback(%p) construct", this);
 
     if (mVTunnel) {
+        mVTunnel->destroy();
         delete mVTunnel;
     }
 
