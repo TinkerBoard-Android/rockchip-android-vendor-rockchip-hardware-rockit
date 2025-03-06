@@ -197,7 +197,7 @@ INT32 RTSurfaceCallback::allocateBuffer(RTNativeWindowBufferInfo *info) {
         info->dupFd = RTGrallocOps::getInstance()->getShareFd(bufferHandle);
 
         // insert buffer into map
-        mOutBufferMap[(void *)buf->handle] = { RTBufferInfo::OWNED_BY_US, buf };
+        mOutBufferMap[(void *)bufferHandle] = { RTBufferInfo::OWNED_BY_US, buf };
     } else {
         ALOGE("failed to allocate graphicBuffer, err %d", ret);
     }
