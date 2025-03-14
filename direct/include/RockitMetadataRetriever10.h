@@ -86,6 +86,8 @@ private:
     void clearRTMetadata();
     void parseMetaData();
     void prepareUrlHeader(const KeyedVector<String8, String8> *headers, String8 *str);
+    bool isHDR();
+    bool getCodecColorAspect(int *standard, int *transfer, int *range);
     bool getDstColorFormat(int colorFormat, int *dstFormat, int32_t *dstBpp);
 };
 

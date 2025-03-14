@@ -19,6 +19,7 @@
 
 #include "rt_metadata.h"
 #include <binder/IMemory.h>
+#include <gui/Surface.h>
 
 namespace android {
 
@@ -37,7 +38,11 @@ public:
     virtual sp<IMemory> extractFrame(RTFrameRect *rect);
     virtual sp<IMemory> extractFrames();
 
+    sp<Surface> initSurface();
+    int captureSurface();
+
     void setFrame(const sp<IMemory> &frameMem) { mFrameMemory = frameMem; }
+
 protected:
     virtual sp<IMemory> allocVideoFrame(RtMetaData* meta);
     virtual uint8_t fetch_data(uint8_t *line, uint32_t num);

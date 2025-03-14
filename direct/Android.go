@@ -79,6 +79,7 @@ func getSharedLibs(ctx android.BaseContext, platformVersionInt int) ([]string) {
         libs = append(libs, "android.hardware.graphics.mapper@4.0")
         libs = append(libs, "libhidlbase")
         libs = append(libs, "libgralloctypes")
+        libs = append(libs, "libstagefright_framecapture_utils")
     }
 
     return libs

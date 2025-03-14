@@ -33,6 +33,8 @@
 #include "RTMetadataRetrieverCallback.h"
 #include "RockitMetadataRetriever.h"
 #include "RTMediaMetaKeys.h"
+#include "RTChips.h"
+#include "RTSurfaceCallback.h"
 
 namespace android {
 
@@ -50,6 +52,7 @@ struct RockitRetrieverCtx{
     destroyRockitMetaDataFunc        *mDestroyMetaDataFunc;
     RTMetadataRetrieverInterface     *mRetriever;
     RtMetaData                       *mRtMetaData;
+    RTSurfaceCallback                *mSurfaceCB;
     RTMetadataRetrieverCallback      *mCallBack;
 };
 
@@ -61,12 +64,22 @@ enum RockitRetrieverMetaKey {
     RETRIEVER_KEY_COLOR_ASPECT,
 };
 
+static inline int32_t isEnableHDRThumb() {
+    if (RTChipCapDef::get()->getChipType() == RK_CHIP_3588 ||
+        RTChipCapDef::get()->getChipType() == RK_CHIP_3576 ||
+        RTChipCapDef::get()->getChipType() == RK_CHIP_356X) {
+        return property_get_int32(
+                "media.rockit.thumbnail.hdr", 1 /* default_value */);
+    }
+    return 0;
+}
+
 RockitMetadataRetriever::RockitMetadataRetriever() {
     Debug("%s: this = %p in ", __FUNCTION__, this);
     mParsedMetaData = false;
     mAlbumArt = NULL;
     // property to disable MetadataRetriever
-    mEnable = property_get_bool("media.rockit.thumbnail.enale", true);
+    mEnable = property_get_bool("media.rockit.thumbnail.enable", true);
 
     mLastImageIndex = -1;
 
@@ -183,7 +196,10 @@ void RockitMetadataRetriever::destoryMetadataRetriever() {
             dlclose(mCtx->mLibFd);
             mCtx->mLibFd = NULL;
         }
-
+        if (mCtx->mSurfaceCB != NULL) {
+            delete mCtx->mSurfaceCB;
+            mCtx->mSurfaceCB = NULL;
+        }
         if (mCtx->mCallBack != NULL) {
             delete mCtx->mCallBack;
             mCtx->mCallBack = NULL;
@@ -208,6 +224,49 @@ void RockitMetadataRetriever::prepareUrlHeader(
 
         str->append(line);
     }
+}
+
+bool RockitMetadataRetriever::getCodecColorAspect(int *standard, int *transfer, int *range) {
+   if (!check())
+       return false;
+
+    RtMetaData* meta = mCtx->mRtMetaData;
+
+    meta->clear();
+    meta->setInt32(kRetrieverKey, RETRIEVER_KEY_COLOR_ASPECT);
+    if (mCtx->mRetriever->query(meta) == 0) {
+        int32_t colorTrc = 0, colorPrimaries = 0;
+        int32_t colorSpace = 0, colorRange = 0, fullRange = 0;
+        int32_t setRange = 0, setStandard = 0, setTransfer = 0;
+        ColorAspects sfAspects;
+
+        meta->findInt32(kKeyVCodecColorTransfer, &colorTrc);
+        meta->findInt32(kKeyVCodecColorPrimary,  &colorPrimaries);
+        meta->findInt32(kKeyVCodecColorSpace,    &colorSpace);
+        meta->findInt32(kKeyVCodecColorRange,    &colorRange);
+
+        fullRange = (colorRange == 2 /*RTCOL_RANGE_JPEG */) ? 1 : 0;
+
+        ColorUtils::convertIsoColorAspectsToCodecAspects(
+                colorPrimaries, colorTrc, colorSpace, fullRange, sfAspects);
+
+        ALOGV("set colorAspects (R:%d(%s), P:%d(%s), M:%d(%s), T:%d(%s))",
+               sfAspects.mRange, asString(sfAspects.mRange),
+               sfAspects.mPrimaries, asString(sfAspects.mPrimaries),
+               sfAspects.mMatrixCoeffs, asString(sfAspects.mMatrixCoeffs),
+               sfAspects.mTransfer, asString(sfAspects.mTransfer));
+
+        // aspects are normally communicated in ColorAspects
+        ColorUtils::convertCodecColorAspectsToPlatformAspects(
+                sfAspects, &setRange, &setStandard, &setTransfer);
+
+        *standard = setStandard;
+        *transfer = setTransfer;
+        *range = setRange;
+        return true;
+    }
+
+    return false;
 }
 
 status_t RockitMetadataRetriever::setDataSource(
@@ -298,6 +357,15 @@ status_t RockitMetadataRetriever::getFrameAtIndex(
 }
 #endif
 
+bool RockitMetadataRetriever::isHDR() {
+    int range = 0, standard = 0, transfer = 0;
+    if (getCodecColorAspect(&standard, &transfer, &range)) {
+        return standard == ColorUtils::kColorStandardBT2020 &&
+                (transfer == ColorUtils::kColorTransferST2084 ||
+                transfer == ColorUtils::kColorTransferHLG);
+    }
+    return false;
+}
 
 sp<IMemory> RockitMetadataRetriever::getFrameInternal(
             int64_t timeUs, int option, int colorFormat, bool metaOnly) {
@@ -317,6 +385,21 @@ sp<IMemory> RockitMetadataRetriever::getFrameInternal(
 
     clearRTMetadata();
 
+    // init surface control for HDR
+    if (isEnableHDRThumb() && isHDR()) {
+        sp<Surface> surface = callBackCtx->initSurface();
+        if (surface != NULL) {
+            if (mCtx->mSurfaceCB == NULL)
+                mCtx->mSurfaceCB = new RTSurfaceCallback();
+            mCtx->mSurfaceCB->setNativeWindow(surface->getIGraphicBufferProducer());
+            mCtx->mSurfaceCB->connect(3 /* NATIVE_WINDOW_API_MEDIA */);
+
+            mCtx->mRtMetaData->setPointer(kKeyVCodecSurfaceCB, (void*)mCtx->mSurfaceCB);
+        } else {
+            ALOGE("Failed to init surface for HDR, fallback to non-hdr");
+        }
+    }
+
     mCtx->mRtMetaData->setInt64(kRetrieverFrameAtTime, timeUs);
     mCtx->mRtMetaData->setInt32(kRetrieverFrameOption, option);
     mCtx->mRtMetaData->setInt32(kRetrieverDstColorFormat, dstFormat);
@@ -326,9 +409,7 @@ sp<IMemory> RockitMetadataRetriever::getFrameInternal(
 
     mCtx->mRetriever->getFrameAtTime(mCtx->mRtMetaData);
 
-    sp<IMemory> frame = callBackCtx->extractFrames();
-
-    return frame;
+    return callBackCtx->extractFrames();
 }
 
 sp<IMemory> RockitMetadataRetriever::getImageAtIndex(
@@ -671,41 +752,16 @@ void RockitMetadataRetriever::parseMetaData() {
             mMetaData.add(METADATA_KEY_VIDEO_FRAME_COUNT, String8(tmp));
         }
 
-        meta->clear();
-        meta->setInt32(kRetrieverKey, RETRIEVER_KEY_COLOR_ASPECT);
-        ret = mCtx->mRetriever->query(meta);
-        if (ret == 0) {
-            int32_t colorTrc = 0, colorPrimaries = 0;
-            int32_t colorSpace = 0, colorRange = 0, fullRange = 0;
+        {
             int32_t setRange = 0, setStandard = 0, setTransfer = 0;
-            ColorAspects sfAspects;
-
-            meta->findInt32(kKeyVCodecColorTransfer, &colorTrc);
-            meta->findInt32(kKeyVCodecColorPrimary,  &colorPrimaries);
-            meta->findInt32(kKeyVCodecColorSpace,    &colorSpace);
-            meta->findInt32(kKeyVCodecColorRange,    &colorRange);
-
-            fullRange = (colorRange == 2 /*RTCOL_RANGE_JPEG */) ? 1 : 0;
-
-            ColorUtils::convertIsoColorAspectsToCodecAspects(
-                    colorPrimaries, colorTrc, colorSpace, fullRange, sfAspects);
-
-            ALOGV("set colorAspects (R:%d(%s), P:%d(%s), M:%d(%s), T:%d(%s))",
-                   sfAspects.mRange, asString(sfAspects.mRange),
-                   sfAspects.mPrimaries, asString(sfAspects.mPrimaries),
-                   sfAspects.mMatrixCoeffs, asString(sfAspects.mMatrixCoeffs),
-                   sfAspects.mTransfer, asString(sfAspects.mTransfer));
-
-            // aspects are normally communicated in ColorAspects
-            ColorUtils::convertCodecColorAspectsToPlatformAspects(
-                    sfAspects, &setRange, &setStandard, &setTransfer);
-
-            sprintf(tmp, "%d", setRange);
-            mMetaData.add(METADATA_KEY_COLOR_RANGE, String8(tmp));
-            sprintf(tmp, "%d", setStandard);
-            mMetaData.add(METADATA_KEY_COLOR_STANDARD, String8(tmp));
-            sprintf(tmp, "%d", setTransfer );
-            mMetaData.add(METADATA_KEY_COLOR_TRANSFER, String8(tmp));
+            if (getCodecColorAspect(&setStandard, &setTransfer, &setRange)) {
+                sprintf(tmp, "%d", setRange);
+                mMetaData.add(METADATA_KEY_COLOR_RANGE, String8(tmp));
+                sprintf(tmp, "%d", setStandard);
+                mMetaData.add(METADATA_KEY_COLOR_STANDARD, String8(tmp));
+                sprintf(tmp, "%d", setTransfer );
+                mMetaData.add(METADATA_KEY_COLOR_TRANSFER, String8(tmp));
+            }
         }
     }
 

@@ -29,6 +29,10 @@
 #include "RTLibDefine.h"
 #include "RTMediaMetaKeys.h"
 
+#if PLATFORM_VERSION >= 11
+#include <FrameCaptureLayer.h>
+#endif
+
 namespace android {
 
 #if 1
@@ -58,6 +62,12 @@ struct MetaDataCallBackCtx {
 
     int mBitDepth;
     std::vector<sp<IMemory> > mFrames;
+
+#if PLATFORM_VERSION >= 11
+    sp<FrameCaptureLayer> mCaptureLayer;
+#else
+    void *mCaptureLayer;
+#endif
 };
 
 static MetaDataCallBackCtx* getContext(void* context) {
@@ -200,6 +210,82 @@ int RTMetadataRetrieverCallback::init(RtMetaData* meta) {
     return 0;
 }
 
+sp<Surface> RTMetadataRetrieverCallback::initSurface() {
+#if PLATFORM_VERSION >= 11
+    MetaDataCallBackCtx* ctx = getContext(mCtx);
+
+    // create the consumer listener interface, and hold sp so that this
+    // interface lives as long as the GraphicBufferSource.
+    sp<FrameCaptureLayer> captureLayer = new FrameCaptureLayer();
+    if (captureLayer->init() != OK) {
+        ALOGE("failed to init capture layer");
+        return NULL;
+    }
+    ctx->mCaptureLayer = captureLayer;
+
+    return captureLayer->getSurface();
+#endif
+    return NULL;
+}
+
+int RTMetadataRetrieverCallback::captureSurface() {
+#if PLATFORM_VERSION >= 11
+    sp<GraphicBuffer> outBuffer;
+    MetaDataCallBackCtx* ctx = getContext(mCtx);
+
+    VideoFrame *frame = static_cast<VideoFrame*>(mFrameMemory->unsecurePointer());
+
+    auto captureFormat = [](int format) -> ui::PixelFormat {
+        switch (format) {
+            case OMX_COLOR_Format16bitRGB565:   return ui::PixelFormat::RGB_565;
+            case OMX_COLOR_Format32BitRGBA8888: return ui::PixelFormat::RGBA_8888;
+            case OMX_COLOR_Format32bitBGRA8888: return ui::PixelFormat::BGRA_8888;
+            default: {
+                ALOGE("Unsupported format %d, set default RGB565", format);
+                break;
+            }
+        }
+        return ui::PixelFormat::RGB_565;
+    };
+
+    status_t err = ctx->mCaptureLayer->capture(
+            captureFormat(ctx->mDstFormat),
+            Rect(0, 0, frame->mWidth, frame->mHeight), &outBuffer);
+
+    if (err != OK) {
+        ALOGE("failed to capture layer (err %d)", err);
+        return err;
+    }
+
+    ALOGV("capture: %dx%d, format %d, stride %d",
+            outBuffer->getWidth(),
+            outBuffer->getHeight(),
+            outBuffer->getPixelFormat(),
+            outBuffer->getStride());
+
+    uint8_t *base;
+    int32_t outBytesPerPixel, outBytesPerStride;
+    err = outBuffer->lock(
+            GraphicBuffer::USAGE_SW_READ_OFTEN,
+            reinterpret_cast<void**>(&base),
+            &outBytesPerPixel,
+            &outBytesPerStride);
+    if (err != OK) {
+        ALOGE("failed to lock graphic buffer: err %d", err);
+        return err;
+    }
+
+    uint8_t *dst = frame->getFlattenedData();
+    for (size_t y = 0 ; y < fmin(frame->mHeight, outBuffer->getHeight()) ; y++) {
+        memcpy(dst, base, fmin(frame->mWidth, outBuffer->getWidth()) * frame->mBytesPerPixel);
+        dst += frame->mRowBytes;
+        base += outBuffer->getStride() * frame->mBytesPerPixel;
+    }
+    outBuffer->unlock();
+#endif
+    return OK;
+}
+
 int RTMetadataRetrieverCallback::transfRT2OmxColorFormat(int src) {
     int dst = OMX_COLOR_FormatYUV420SemiPlanar;
     switch (src) {
@@ -240,6 +326,14 @@ int RTMetadataRetrieverCallback::fillVideoFrame(RtMetaData* meta) {
     VideoFrame *frame = static_cast<VideoFrame*>(frameMem->pointer());
 #endif
     setFrame(frameMem);
+
+    if (ctx->mCaptureLayer != NULL) {
+        int err = captureSurface();
+        if (err == OK) {
+            return err;
+        }
+        // fallback non-hdr
+    }
 
     OMX_COLOR_FORMATTYPE srcFormat = (OMX_COLOR_FORMATTYPE)transfRT2OmxColorFormat(ctx->mSrcFormat);
     OMX_COLOR_FORMATTYPE drcFormat = (OMX_COLOR_FORMATTYPE)ctx->mDstFormat;
