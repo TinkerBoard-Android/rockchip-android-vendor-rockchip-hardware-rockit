@@ -395,6 +395,12 @@ INT32 RTSurfaceCallback::setUsage(INT32 usage) {
         usage64 |= GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_SW_WRITE_OFTEN;
     }
 
+    // For rk356x, RGA rotation and scaling maybe used for render, so
+    // allocate output buffer within 4G to avoid rga2 error.
+    if (RTChipCapDef::get()->getChipType() == RK_CHIP_356X) {
+        usage64 |= RK_GRALLOC_USAGE_WITHIN_4G;
+    }
+
     /* filter out possible invalid usage in gralloc 4.0 */
     if (mGrallocVersion == 4 && (usage64 & 0x3000000)) {
         usage64 &= ~0x3000000;
