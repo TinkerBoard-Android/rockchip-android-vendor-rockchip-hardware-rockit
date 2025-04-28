@@ -30,6 +30,8 @@
 
 namespace android {
 
+#define MAX_CHANNEL_COUNT 8
+
 typedef struct _ExtDummyContext {
     HANDLE_XXXDECODER    mHandle;
     int32_t              mOutDataOffset;
@@ -79,6 +81,10 @@ int32_t DummyDec::open(void *pDecoderAttr, void **ppDecoder) {
             goto _FAIL;
         }
     }
+
+    // set parameter for XXX decoder
+    xxxDecoder_SetParam(ctx->mHandle, XXX_PCM_MAX_OUTPUT_CHANNELS, MAX_CHANNEL_COUNT);
+
     ctx->enBitwidth = AUDIO_BIT_WIDTH_16;
     *ppDecoder = (void *)ctx;
     return RT_OK;
