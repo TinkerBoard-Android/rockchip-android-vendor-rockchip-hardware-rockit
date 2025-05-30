@@ -45,8 +45,9 @@ public:
     void setFrame(const sp<IMemory> &frameMem) { mFrameMemory = frameMem; }
 
 protected:
-    virtual sp<IMemory> allocVideoFrame();
+    virtual sp<IMemory> allocVideoFrame(bool preferDmaBuf);
     virtual void freeVideoFrame(sp<IMemory> frame);
+    virtual int fillVideoFrameWithRga(uint8_t *srcAddr, int32_t srcFd = 0);
 
 private:
     void* mCtx;

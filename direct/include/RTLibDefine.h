@@ -120,6 +120,7 @@ typedef enum _RTVideoFormat {
     RT_FMT_YUV422SP,                                   /* YYYY... UVUV...          */
     RT_FMT_YUV422SP_10BIT,                             ///< Not part of ABI
     RT_FMT_YUV420P,                                    /* YYYY... UUUU... VVVV     */
+    RT_FMT_YUV420P_VU,                                 /* YYYY... VVVV... UUUU     */
     RT_FMT_YUV420SP_VU,                                /* YYYY... VUVUVU...        */
     RT_FMT_YUV422P,                                    /* YYYY... UUUU... VVVV     */
     RT_FMT_YUV422SP_VU,                                /* YYYY... VUVUVU...        */
@@ -128,8 +129,12 @@ typedef enum _RTVideoFormat {
     RT_FMT_YUV400SP,                                   /* YYYY...                  */
     RT_FMT_YUV440SP,                                   /* YYYY... UVUV...          */
     RT_FMT_YUV411SP,                                   /* YYYY... UV...            */
+    RT_FMT_YUV444,                                     /* YUVYUVYUV...             */
     RT_FMT_YUV444SP,                                   /* YYYY... UVUVUVUV...      */
+    RT_FMT_YUV444SP_10BIT,                             /* YYYY... UVUVUVUV...      */
+    RT_FMT_YUV444P,                                    /* YYYY... UUUU... VVVV     */
     RT_FMT_YUV_BUTT,
+
     RT_FMT_RGB565          = RT_VIDEO_FMT_RGB,         /* 16-bit RGB               */
     RT_FMT_BGR565,                                     /* 16-bit RGB               */
     RT_FMT_RGB555,                                     /* 15-bit RGB               */

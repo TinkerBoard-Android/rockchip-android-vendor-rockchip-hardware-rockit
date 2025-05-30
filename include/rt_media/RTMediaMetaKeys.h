@@ -184,6 +184,7 @@ enum {
     kRetrieverAlbumArtData     = MKTAG('r', 'a', 'a', 'd'),
     kRetrieverAlbumArtDataSize = MKTAG('r', 'a', 'a', 's'),
     kRetrieverCallbackContext  = MKTAG('r', 'c', 'b', 'c'),
+    kRetrieverBufferFd         = MKTAG('r', 'b', 'f', 'd'),
     kRetrieverBufferAddress    = MKTAG('r', 'b', 'a', 'r'),
 
     kRetrieverKeyMIMEType      = MKTAG('r', 'm', 'i', 't'),
