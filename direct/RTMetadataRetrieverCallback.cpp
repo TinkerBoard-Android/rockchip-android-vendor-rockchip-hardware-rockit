@@ -16,9 +16,9 @@
 
 //#define LOG_NDEBUG 0
 #define LOG_TAG "RTMetadataRetrieverCallback"
+#include <utils/Log.h>
 
 #include <vector>
-#include <utils/RefBase.h>
 #include <private/media/VideoFrame.h>
 #include <binder/MemoryBase.h>
 #include <binder/MemoryHeapBase.h>
@@ -35,34 +35,18 @@
 
 namespace android {
 
-#if 1
-#define Debug ALOGV
-#else
-#define Debug ALOGD
-#endif
-
 struct MetaDataCallBackCtx {
-    // bit per sample
-    int mBpp;
-    // input yuv format
-    int mSrcFormat;
-    // output yuv format
-    int mDstFormat;
-    // width of input yuv
-    int mWidth;
-    // height of input yuv
-    int mHeight;
-
-    // width of input buffer
-    int mWStride;
-    // height of input buffer
-    int mHStride;
-    // rotation of input video frame
+    int mSrcFormat;     // rt type input format
+    int mDstFormat;     // omx type output format
+    int mVideoWidth;
+    int mVideoHeight;
+    int mFrameWidth;
+    int mFrameHeight;
     int mRotation;
 
-    int mBitDepth;
     std::vector<sp<IMemory> > mFrames;
 
+    // For HDR thumbnail support
 #if PLATFORM_VERSION >= 11
     sp<FrameCaptureLayer> mCaptureLayer;
 #else
@@ -75,40 +59,60 @@ static MetaDataCallBackCtx* getContext(void* context) {
     return ctx;
 }
 
-static void rtFormatDump(int format) {
-    switch (format) {
+int convertRtFormatToOMX(int src) {
+    int dst = OMX_COLOR_FormatYUV420SemiPlanar;
+    switch (src) {
         case RT_FMT_YUV420SP:
-            Debug("%s YUV420 SP", __FUNCTION__);
-            break;
-        case RT_FMT_YUV420SP_10BIT:
-            Debug("%s YUV420 SP 10bit", __FUNCTION__);
-            break;
-        case RT_FMT_ARGB8888:
-            Debug("%s ARGB 8888", __FUNCTION__);
+        case RT_FMT_YUV420SP_10BIT: // yuv420sp 10bit will convert to yuv420sp 8bit
+            dst = OMX_COLOR_FormatYUV420SemiPlanar;
             break;
         case RT_FMT_RGB565:
-            Debug("%s RGB 565", __FUNCTION__);
+            dst = OMX_COLOR_Format16bitRGB565;
+            break;
+        case RT_FMT_ARGB8888:
+            dst = OMX_COLOR_Format32bitARGB8888;
             break;
         default:
-            ALOGD("%s: add more here, format = %d", __FUNCTION__, format);
+            ALOGD("%s: src format = %d not support", __FUNCTION__, src);
+            dst = OMX_COLOR_FormatUnused;
             break;
     }
+    return dst;
 }
 
-static void omxFormatDump(int format) {
-    switch (format) {
-        case OMX_COLOR_FormatYUV420SemiPlanar:
-            Debug("%s YUV420 SP", __FUNCTION__);
-            break;
-        case OMX_COLOR_Format32bitARGB8888:
-            Debug("%s ARGB 8888", __FUNCTION__);
-            break;
-        case OMX_COLOR_Format16bitRGB565:
-            Debug("%s RGB 565", __FUNCTION__);
-            break;
-        default:
-            ALOGD("%s: add more here, format = %d", __FUNCTION__, format);
-            break;
+uint8_t fetchData(uint8_t *line, uint32_t num) {
+    uint32_t offset = 0;
+    uint32_t value = 0;
+
+    offset = (num * 2) & 7;
+    value = (line[num * 10 / 8] >> offset) | (line[num * 10 / 8 + 1] << (8 - offset));
+
+    value = (value & 0x3ff) >> 2;
+
+    return (uint8_t)value;
+}
+
+void convert10bitTo8bit(uint8_t *src, uint8_t *dst, int width, int height) {
+    uint8_t *srcBase = src;
+    uint8_t *dstBase = dst;
+
+    int i = 0, j = 0;
+
+    for (i = 0; i < height; i++) {
+        for (j = 0; j < width; j++)
+            dst[j] = fetchData(src, j);
+        dst += width;
+        src += width;
+    }
+
+    src = srcBase + width * height;
+    dst = dstBase + width * height;
+
+    for (i = 0; i < height / 2; i++) {
+        for (j = 0; j < width; j++)
+            dst[j] = fetchData(src, j);
+        dst += width;
+        src += width;
     }
 }
 
@@ -116,12 +120,13 @@ RTMetadataRetrieverCallback::RTMetadataRetrieverCallback() {
     MetaDataCallBackCtx* ctx = new MetaDataCallBackCtx();
     assert(ctx != NULL);
 
-    ctx->mBpp = 2;
-    ctx->mSrcFormat = RT_FMT_YUV420SP;
-    ctx->mDstFormat = OMX_COLOR_Format16bitRGB565;
-    ctx->mWidth = RT_FMT_RGB565;
-    ctx->mHeight = 0;
-    ctx->mRotation = 0;
+    ctx->mVideoWidth  = 0;
+    ctx->mVideoHeight = 0;
+    ctx->mFrameWidth  = 0;
+    ctx->mFrameHeight = 0;
+    ctx->mRotation    = 0;
+    ctx->mSrcFormat   = RT_FMT_YUV420SP;
+    ctx->mDstFormat   = OMX_COLOR_Format16bitRGB565;
 
     mCtx = static_cast<void*>(ctx);
 }
@@ -137,75 +142,55 @@ RTMetadataRetrieverCallback::~RTMetadataRetrieverCallback() {
 }
 
 int RTMetadataRetrieverCallback::init(RtMetaData* meta) {
-    if (meta == NULL)
-        return -1;
-
     MetaDataCallBackCtx* ctx = getContext(mCtx);
-    if (ctx == NULL)
+    if (meta == NULL || ctx == NULL)
         return -1;
 
-    int width = 0, height = 0;
-    int displayWidth = 0, displayHeight = 0;
-    int format = 0, rotation = 0;
+    int videoWidth  = 0;
+    int videoHeight = 0;
+    int frameWidth  = 0;
+    int frameHeight = 0;
+
+    meta->findInt32(kKeyVCodecWidth, &videoWidth);
+    meta->findInt32(kKeyVCodecHeight, &videoHeight);
+    meta->findInt32(kKeyFrameW, &frameWidth);
+    meta->findInt32(kKeyFrameH, &frameHeight);
+
+    if (!videoWidth || !videoHeight || !frameWidth || !frameHeight) {
+        ALOGE("failed to get valid video size in meta, w %d h %d hor %d ver %d",
+              videoWidth, videoHeight, frameWidth, frameHeight);
+        return -1;
+    }
+
+    int srcFormat = 0;
     int dstFormat = 0;
-    int bitDepth = 0;
-    // stride of width and height
-    if (!meta->findInt32(kKeyFrameW, &width)) {
-        ALOGD("%s not find width stride in meta", __FUNCTION__);
-    }
-    if (!meta->findInt32(kKeyFrameH, &height)) {
-        ALOGD("%s not find height stride in meta", __FUNCTION__);
+    int rotation  = 0;
+
+    if (!meta->findInt32(kKeyCodecFormat, &srcFormat)) {
+        srcFormat = RT_FMT_YUV420SP;
+        ALOGD("not find src format in meta, use NV12 for default");
     }
 
-    // valid width and height of datas
-    if (!meta->findInt32(kKeyVCodecWidth, &displayWidth)) {
-        ALOGD("%s not find width in meta", __FUNCTION__);
-    }
-
-    if (!meta->findInt32(kKeyVCodecHeight, &displayHeight)) {
-        ALOGD("%s not find height in meta", __FUNCTION__);
-    }
-
-    if (!meta->findInt32(kKeyCodecFormat, &format)) {
-        format = RT_FMT_YUV420SP;
-        ALOGD("%s not find src format in meta, use NV12 for default", __FUNCTION__);
+    if (!meta->findInt32(kRetrieverDstColorFormat, &dstFormat)) {
+        dstFormat = OMX_COLOR_Format16bitRGB565;
+        ALOGD("not find dst format in meta, use RGB56 for default");
     }
 
     if (!meta->findInt32(kKeyVCodecRotation, &rotation)) {
         rotation = 0;
     }
 
-    if (!meta->findInt32(kRetrieverDstColorFormat, &dstFormat)) {
-        dstFormat = OMX_COLOR_Format16bitRGB565;
-        ALOGD("%s not find src format in meta, use RGB56 for default", __FUNCTION__);
-    }
+    ctx->mVideoWidth  = videoWidth;
+    ctx->mVideoHeight = videoHeight;
+    ctx->mFrameWidth  = frameWidth;
+    ctx->mFrameHeight = frameHeight;
+    ctx->mSrcFormat   = srcFormat;
+    ctx->mDstFormat   = dstFormat;
+    ctx->mRotation    = rotation;
 
-    if (!meta->findInt32(kKeyVSettingBitdepth, &bitDepth)) {
-        bitDepth = 8;
-        ALOGD("%s not find bitDepth in meta, use 8 for default", __FUNCTION__);
-    }
-
-    uint32_t bpp = 2; /*rgb565 -  2bytes*/
-    if (dstFormat == OMX_COLOR_Format16bitRGB565) {
-        bpp = 2;
-    } else {
-        bpp = 4;
-    }
-
-    ctx->mWidth = displayWidth;
-    ctx->mHeight = displayHeight;
-    ctx->mWStride = width;
-    ctx->mHStride = height;
-    ctx->mSrcFormat = format;
-    ctx->mDstFormat = dstFormat;
-    ctx->mBpp = bpp;
-    ctx->mRotation = rotation;
-    ctx->mBitDepth = bitDepth;
-    rtFormatDump(ctx->mSrcFormat);
-    omxFormatDump(ctx->mDstFormat);
-    Debug("%s: Stride(%d x %d), Video(%d x %d), bpp = %d, rotation = %d",
-        __FUNCTION__, ctx->mWStride, ctx->mHStride,
-        ctx->mWidth, ctx->mHeight, ctx->mBpp, ctx->mRotation);
+    ALOGV("init Stride(%dx%d), Video(%dx%d), SrcFmt %d DstFmt %d Rotation %d",
+           ctx->mFrameWidth, ctx->mFrameHeight, ctx->mVideoWidth, ctx->mVideoHeight,
+           ctx->mSrcFormat, ctx->mDstFormat, ctx->mRotation);
 
     return 0;
 }
@@ -286,37 +271,12 @@ int RTMetadataRetrieverCallback::captureSurface() {
     return OK;
 }
 
-int RTMetadataRetrieverCallback::transfRT2OmxColorFormat(int src) {
-    int dst = OMX_COLOR_FormatYUV420SemiPlanar;
-    switch (src) {
-        case RT_FMT_YUV420SP:
-        case RT_FMT_YUV420SP_10BIT: // yuv420sp 10bit will convert to yuv420sp 8bit
-            dst = OMX_COLOR_FormatYUV420SemiPlanar;
-            break;
-        case RT_FMT_RGB565:
-            dst = OMX_COLOR_Format16bitRGB565;
-            break;
-        case RT_FMT_ARGB8888:
-            dst = OMX_COLOR_Format32bitARGB8888;
-            break;
-        default:
-            ALOGD("%s: src format = %d not support", __FUNCTION__, src);
-            dst = OMX_COLOR_FormatUnused;
-            break;
-    }
-
-    return (int)dst;
-}
-
 int RTMetadataRetrieverCallback::fillVideoFrame(RtMetaData* meta) {
-    if (meta == NULL)
-        return -1;
-
     MetaDataCallBackCtx* ctx = getContext(mCtx);
-    if (ctx == NULL)
+    if (meta == NULL || ctx == NULL)
         return -1;
 
-    sp<IMemory> frameMem = allocVideoFrame(meta);
+    sp<IMemory> frameMem = allocVideoFrame();
     if (frameMem.get() == NULL)
         return -1;
 
@@ -335,112 +295,96 @@ int RTMetadataRetrieverCallback::fillVideoFrame(RtMetaData* meta) {
         // fallback non-hdr
     }
 
-    OMX_COLOR_FORMATTYPE srcFormat = (OMX_COLOR_FORMATTYPE)transfRT2OmxColorFormat(ctx->mSrcFormat);
-    OMX_COLOR_FORMATTYPE drcFormat = (OMX_COLOR_FORMATTYPE)ctx->mDstFormat;
-    // (OMX_COLOR_FORMATTYPE)transfRT2OmxColorFormat(ctx->mDstFormat);
+    OMX_COLOR_FORMATTYPE srcFmt = (OMX_COLOR_FORMATTYPE)convertRtFormatToOMX(ctx->mSrcFormat);
+    OMX_COLOR_FORMATTYPE dstFmt = (OMX_COLOR_FORMATTYPE)ctx->mDstFormat;
 
-    if (srcFormat == OMX_COLOR_FormatUnused || (drcFormat == OMX_COLOR_FormatUnused)) {
+    ColorConverter converter(srcFmt, dstFmt);
+    if (!converter.isValid()) {
+        ALOGE("failed to create converter, maybe unsupported format");
         return -1;
     }
 
-    ColorConverter converter(srcFormat, drcFormat);
-
-    uint8_t *srcYuvAddr = 0;
-    uint8_t *dstYuvAddr = NULL;
+    uint8_t *srcAddr = 0;
+    uint8_t *dstAddr = NULL;
     uint8_t *convertAddr = NULL;
 
-    int32_t width = ctx->mWStride;
-    int32_t height = ctx->mHStride;
-    int32_t stride = ctx->mWStride;
-
-    // find src yuv adress
-    if (meta->findPointer(kRetrieverBufferAddress, (void**)&srcYuvAddr) != RT_TRUE) {
+    if (meta->findPointer(kRetrieverBufferAddress, (void**)&srcAddr) != RT_TRUE) {
         ALOGD("%s: not find srcYuvAddr", __FUNCTION__);
-        goto _FAIL;
+        return -1;
     }
 
-    int32_t crop_left, crop_top, crop_right, crop_bottom;
+    int32_t cropLeft, cropTop, cropRight, cropBottom;
     if (1) {
-        crop_left = crop_top = 0;
-        crop_right = ctx->mWidth - 1;
-        crop_bottom = ctx->mHeight - 1;
+        cropLeft = cropTop = 0;
+        cropRight = ctx->mVideoWidth - 1;
+        cropBottom = ctx->mVideoHeight - 1;
     }
 
-    if (converter.isValid()) {
-        // first. if input format is yuv420sp 10bit, convert it to yuv420sp 8 bit
-        if (ctx->mSrcFormat == RT_FMT_YUV420SP_10BIT) {
-            dstYuvAddr = (uint8_t *)malloc(ctx->mHStride * ctx->mWStride * 3 / 2);
-            if (dstYuvAddr == NULL) {
-                ALOGE("fail to malloc yuv address.");
-                return -1;
-            }
-            convert10bitTo8bit(srcYuvAddr, dstYuvAddr);
-            stride = width;
+    // first. if input format is yuv420sp 10bit, convert it to yuv420sp 8bit
+    if (ctx->mSrcFormat == RT_FMT_YUV420SP_10BIT) {
+        dstAddr = (uint8_t *)malloc(ctx->mFrameHeight * ctx->mFrameWidth * 3 / 2);
+        if (dstAddr == NULL) {
+            ALOGE("fail to malloc yuv address");
+            return -1;
         }
+        convert10bitTo8bit(srcAddr, dstAddr, ctx->mFrameWidth, ctx->mFrameHeight);
+    }
 
-        convertAddr = (dstYuvAddr != NULL) ? dstYuvAddr : srcYuvAddr;
-        #if 0
-        if (mYuvFile) {
-            int32_t size = width * height * 3 / 2;
-            fwrite(convertAddr, 1, size, mYuvFile);
-            fflush(mYuvFile);
-            ALOGI("stagefright dump yuv [%d x %d] size %d stride %d",width,height,size,stride);
-            fclose(mYuvFile);
-            mYuvFile = NULL;
-        }
-        #endif
-        // second. convert src/input's format to dst's format
-        converter.convert(
-                convertAddr,
-                width, height, stride,
-                crop_left, crop_top, crop_right, crop_bottom,
-                frame->getFlattenedData(),
-                frame->mWidth, frame->mHeight, frame->mRowBytes,
-                0, 0, frame->mWidth - 1, frame->mHeight - 1);
+    convertAddr = (dstAddr != NULL) ? dstAddr : srcAddr;
 
-        if (dstYuvAddr) {
-            free(dstYuvAddr);
-            dstYuvAddr = NULL;
-        }
+    #if 0
+    FILE *file = fopen("/data/video/test.bin", "wb");
+    fwrite(convertAddr, 1, ctx->mFrameWidth * ctx->mFrameHeight * 3 / 2, file);
+    fclose(file);
+    #endif
 
+    // second. convert src/input's format to dst's format
+    converter.convert(
+            convertAddr,
+            ctx->mFrameWidth, ctx->mFrameHeight, ctx->mFrameWidth,
+            cropLeft, cropTop, cropRight, cropBottom,
+            frame->getFlattenedData(),
+            frame->mWidth, frame->mHeight, frame->mRowBytes,
+            0, 0, frame->mWidth - 1, frame->mHeight - 1);
+
+    if (dstAddr) {
+        free(dstAddr);
+        dstAddr = NULL;
     }
 
     return 0;
-
-_FAIL:
-    return -1;
 }
 
-sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
-    if (meta == NULL)
-        return NULL;
-
+sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame() {
     MetaDataCallBackCtx* ctx = getContext(mCtx);
-    if (ctx == NULL)
-        return NULL;
 
-    int displayWidth = ctx->mWidth;
-    int displayHeight = ctx->mHeight;
-    int width = ctx->mWidth;
-    int height = ctx->mHeight;
-    int bpp = ctx->mBpp;
-    int rotation = ctx->mRotation;
     uint32_t tileWidth = 0;
     uint32_t tileHeight = 0;
 
-    //ALOGE("file: %s func %s line %d bitDepth %d",__FILE__,__FUNCTION__,__LINE__,bitDepth);
+    int width = ctx->mVideoWidth;
+    int height = ctx->mVideoHeight;
+    int rotation = ctx->mRotation;
+
+    int bpp = (ctx->mDstFormat == OMX_COLOR_Format16bitRGB565) ? 2 : 4;
+    int bitDepth = 8;
+
+    if (ctx->mSrcFormat == RT_FMT_YUV420SP_10BIT ||
+        ctx->mSrcFormat == RT_FMT_YUV422SP_10BIT)  {
+        bitDepth = 10;
+    }
+
 #if PLATFORM_VERSION >= 15
     uint32_t displayLeft = 0;
     uint32_t displayTop = 0;
-    int bitDepth = ctx->mBitDepth;
-    VideoFrame frame(width, height, displayWidth, displayHeight, displayLeft, displayTop,
+    VideoFrame frame(width, height, width, height, displayLeft, displayTop,
             tileWidth, tileHeight, rotation, bpp, bitDepth, true/*hasData*/, 0/*iccSize*/);
 #elif PLATFORM_VERSION >= 13
-    int bitDepth = ctx->mBitDepth;
-    VideoFrame frame(width, height, displayWidth, displayHeight,
+    VideoFrame frame(width, height, width, height,
             tileWidth, tileHeight, rotation, bpp, bitDepth, true/*hasData*/, 0/*iccSize*/);
 #else
-    VideoFrame frame(width, height, displayWidth, displayHeight,
+    (void)bpp;
+    (void)bitDepth;
+    VideoFrame frame(width, height, width, height,
             tileWidth, tileHeight, rotation, bpp, true/*hasData*/, 0/*iccSize*/);
 #endif
 
@@ -450,14 +394,14 @@ sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
     VideoFrame* frameCopy = NULL;
     if (heap == NULL) {
         ALOGE("failed to create MemoryDealer");
-        goto _FAIL;
+        return NULL;
     }
 
     frameMem = new MemoryBase(heap, 0, size);
     if (frameMem == NULL) {
-        ALOGE("not enough memory for VideoFrame size=%zu", size);
+        ALOGE("not enough memory for VideoFrame size %zu", size);
         heap.clear();
-        goto _FAIL;
+        return NULL;
     }
 
 #if PLATFORM_VERSION >= 11
@@ -465,73 +409,15 @@ sp<IMemory> RTMetadataRetrieverCallback::allocVideoFrame(RtMetaData* meta) {
 #else
     frameCopy = static_cast<VideoFrame*>(frameMem->pointer());
 #endif
-    frameCopy->init(frame,NULL,0);
+    frameCopy->init(frame, NULL, 0);
 
     return frameMem;
-
-_FAIL:
-    return NULL;
 }
 
-void RTMetadataRetrieverCallback::freeVideoFrame(sp<IMemory> frame)
-{
+void RTMetadataRetrieverCallback::freeVideoFrame(sp<IMemory> frame) {
     if (frame.get() != NULL) {
         frame.clear();
     }
-}
-
-uint8_t RTMetadataRetrieverCallback::fetch_data(uint8_t *line, uint32_t num) {
-    uint32_t offset = 0;
-    uint32_t value = 0;
-
-    offset = (num * 2) & 7;
-    value = (line[num * 10 / 8] >> offset) | (line[num * 10 / 8 + 1] << (8 - offset));
-
-    value = (value & 0x3ff) >> 2;
-
-    return (uint8_t)value;
-}
-
-int RTMetadataRetrieverCallback::convert10bitTo8bit(uint8_t *src, uint8_t *dst) {
-    MetaDataCallBackCtx* ctx = getContext(mCtx);
-    if (ctx == NULL)
-        return -1;
-
-    if ((src == NULL) || (dst == NULL))
-        return -1;
-
-    int horStride = ctx->mWStride;
-    int verStride = ctx->mHStride;
-    int width = ctx->mWStride;
-    int height = ctx->mHStride;
-
-    uint8_t *srcBase = src;
-    uint8_t *dstBase = dst;
-
-    int i = 0;
-    int j = 0;
-
-    Debug("%s width = %d height = %d horStride = %d verStride = %d",
-        __FUNCTION__, width, height, horStride, verStride);
-
-    for (i = 0; i < height; i++) {
-        for (j = 0; j < width; j++)
-            dst[j] = fetch_data(src, j);
-        dst += width;
-        src += horStride;
-    }
-
-    src = srcBase + verStride * horStride;
-    dst = dstBase + width * height;
-
-    for (i = 0; i < height / 2; i++) {
-        for (j = 0; j < width; j++)
-            dst[j] = fetch_data(src, j);
-        dst += width;
-        src += horStride;
-    }
-
-    return 0;
 }
 
 sp<IMemory> RTMetadataRetrieverCallback::extractFrame(RTFrameRect *rect) {
@@ -544,7 +430,6 @@ sp<IMemory> RTMetadataRetrieverCallback::extractFrame(RTFrameRect *rect) {
 }
 
 sp<IMemory> RTMetadataRetrieverCallback::extractFrames() {
-
     return mFrameMemory;
 }
 
