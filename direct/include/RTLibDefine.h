@@ -145,8 +145,19 @@ typedef enum _RTVideoFormat {
     RT_FMT_BGR888,                                     /* 24-bit RGB               */
     RT_FMT_RGB101010,                                  /* 30-bit RGB               */
     RT_FMT_BGR101010,                                  /* 30-bit RGB               */
+    RT_FMT_ARGB1555,                                   /* 16-bit RGB               */
+    RT_FMT_ABGR1555,                                   /* 16-bit RGB               */
+    RT_FMT_ARGB4444,                                   /* 16-bit RGB               */
+    RT_FMT_ABGR4444,                                   /* 16-bit RGB               */
+    RT_FMT_ARGB8565,                                   /* 24-bit RGB               */
+    RT_FMT_ABGR8565,                                   /* 24-bit RGB               */
     RT_FMT_ARGB8888,                                   /* 32-bit RGB               */
     RT_FMT_ABGR8888,                                   /* 32-bit RGB               */
+    RT_FMT_BGRA8888,                                   /* 32-bit RGB               */
+    RT_FMT_RGBA8888,                                   /* 32-bit RGB               */
+    RT_FMT_RGBA5551,                                   /* 16-bit RGB               */
+    RT_FMT_BGRA5551,                                   /* 16-bit RGB               */
+    RT_FMT_BGRA4444,                                   /* 16-bit RGB               */
     RT_FMT_RGB_BUTT,
     RT_FMT_BUTT            = RT_FMT_RGB_BUTT,
 } RTVideoFormat;

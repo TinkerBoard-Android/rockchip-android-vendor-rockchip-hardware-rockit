@@ -86,6 +86,7 @@ static const FormatTypeMap kFormatTypeMap[] = {
     { RT_FMT_YUV444SP_10BIT, OMX_COLOR_FormatUnused,             RK_FORMAT_UNKNOWN },
     { RT_FMT_RGB565,         OMX_COLOR_Format16bitRGB565,        RK_FORMAT_RGB_565 },
     { RT_FMT_ARGB8888,       OMX_COLOR_Format32bitARGB8888,      RK_FORMAT_ARGB_8888 },
+    { RT_FMT_RGBA8888,       OMX_COLOR_Format32BitRGBA8888,      RK_FORMAT_RGBA_8888 },
 };
 
 static const size_t kNumFormatType = sizeof(kFormatTypeMap) / sizeof(kFormatTypeMap[0]);
@@ -334,8 +335,8 @@ int RTMetadataRetrieverCallback::fillVideoFrameWithRga(uint8_t *srcAddr, int32_t
 
     int32_t dstFormat = convertOmxFormat(ctx->mDstFormat, true /* dstRgaType */);
     if (dstFormat == RK_FORMAT_UNKNOWN) {
-        dstFormat = RK_FORMAT_RGB_565;
-        ALOGE("Unsupported format %d, set default dst RGB565", ctx->mDstFormat);
+        ALOGE("[RgaBlit]: unsupport dst format %d", ctx->mDstFormat);
+        return -1;
     }
 
 #if PLATFORM_VERSION >= 11
