@@ -659,6 +659,7 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
       case RT_SURFACE_CMD_GET_OS_USAGE_INFO : {
         RTUsageInfo *usageInfo = (RTUsageInfo *)param;
         switch (usageInfo->key) {
+#if PLATFORM_VERSION >= 12
           case RT_USAGE_STRIDE_SUPPORT: {
             if (mGrallocVersion == 4) {
                 usageInfo->value = 1;
@@ -667,6 +668,7 @@ INT32 RTSurfaceCallback::query(INT32 cmd, INT32 *param) {
                 ret = RT_ERR_UNSUPPORT;
             }
           } break;
+#endif
 #ifdef GRALLOC_USAGE_DYNAMIC_HDR
           case RT_USAGE_HDR_META: {
             usageInfo->value = GRALLOC_USAGE_DYNAMIC_HDR;
