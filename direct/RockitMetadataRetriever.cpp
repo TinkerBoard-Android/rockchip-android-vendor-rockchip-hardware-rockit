@@ -450,20 +450,51 @@ const char* RockitMetadataRetriever::getMimeTypeFromRTCodecId(int rtCodecId) {
     } MCACodecInfo;
 
     static MCACodecInfo kMCACodecInfoMap[] = {
-        { RT_VIDEO_ID_MPEG2VIDEO,    "video/mpeg2" },
-        { RT_VIDEO_ID_H263,          "video/3gpp" },
-        { RT_VIDEO_ID_MPEG4,         "video/mp4v-es" },
-        { RT_VIDEO_ID_WMV,           "video/x-ms-wmv" },
-        { RT_VIDEO_ID_AVC,           "video/avc" },
-        { RT_VIDEO_ID_MJPEG,         "video/mjpeg" },
-        { RT_VIDEO_ID_JPEG,          "video/mjpeg" },
-        { RT_VIDEO_ID_VP8,           "video/x-vnd.on2.vp8" },
-        { RT_VIDEO_ID_VP9,           "video/x-vnd.on2.vp9" },
-        { RT_VIDEO_ID_HEVC,          "video/hevc" },
-        { RT_VIDEO_ID_VC1,           "video/wvc1" },
-        { RT_VIDEO_ID_AVS,           "video/avs" },
-        { RT_VIDEO_ID_AVS2,          "video/avs2" },
-        { RT_VIDEO_ID_AV1,           "video/av1" },
+        // video mime map
+        { RT_VIDEO_ID_MPEG2VIDEO,    "video/mpeg2"          },
+        { RT_VIDEO_ID_H263,          "video/3gpp"           },
+        { RT_VIDEO_ID_MPEG4,         "video/mp4v-es"        },
+        { RT_VIDEO_ID_WMV,           "video/x-ms-wmv"       },
+        { RT_VIDEO_ID_AVC,           "video/avc"            },
+        { RT_VIDEO_ID_MJPEG,         "video/mjpeg"          },
+        { RT_VIDEO_ID_JPEG,          "video/mjpeg"          },
+        { RT_VIDEO_ID_VP8,           "video/x-vnd.on2.vp8"  },
+        { RT_VIDEO_ID_VP9,           "video/x-vnd.on2.vp9"  },
+        { RT_VIDEO_ID_HEVC,          "video/hevc"           },
+        { RT_VIDEO_ID_VC1,           "video/wvc1"           },
+        { RT_VIDEO_ID_AVS,           "video/avs"            },
+        { RT_VIDEO_ID_AVS2,          "video/avs2"           },
+        { RT_VIDEO_ID_AV1,           "video/av1"            },
+        // audio mime map
+        { RT_AUDIO_ID_AAC,           "audio/aac-adts"       },
+        { RT_AUDIO_ID_APE,           "audio/ape"            },
+        { RT_AUDIO_ID_MP3,           "audio/mpeg"           },
+        { RT_AUDIO_ID_WMALOSSLESS,   "audio/x-ms-wma"       },
+        { RT_AUDIO_ID_WMAPRO,        "audio/x-ms-wma.pro"   },
+        { RT_AUDIO_ID_WMAV1,         "audio/x-ms-wma"       },
+        { RT_AUDIO_ID_WMAV2,         "audio/x-ms-wma"       },
+        { RT_AUDIO_ID_VORBIS,        "audio/vorbis"         },
+        { RT_AUDIO_ID_PCM_S16LE,     "audio/L16"            },
+        { RT_AUDIO_ID_PCM_S24LE,     "audio/L24"            },
+        { RT_AUDIO_ID_PCM_S32LE,     "audio/L32"            },
+        { RT_AUDIO_ID_FLAC,          "audio/flac"           },
+        { RT_AUDIO_ID_MP1,           "audio/mpeg-L1"        },
+        { RT_AUDIO_ID_MP2,           "audio/mpeg-L2"        },
+        { RT_AUDIO_ID_DTS,           "audio/adts"           },
+        { RT_AUDIO_ID_AC3,           "audio/ac3"            },
+        { RT_AUDIO_ID_EAC3,          "audio/eac3"           },
+        { RT_AUDIO_ID_DOLBY_TRUEHD,  "audio/truehd"         },
+        { RT_AUDIO_ID_MLP,           "audio/mlp"            },
+        { RT_AUDIO_ID_G729,          "audio/G729"           },
+        { RT_AUDIO_ID_OPUS,          "audio/opus"           },
+        { RT_AUDIO_ID_ADPCM_G722,    "audio/G722"           },
+        { RT_AUDIO_ID_ADPCM_G726,    "audio/G726"           },
+        { RT_AUDIO_ID_AMR_NB,        "audio/3gpp"           },
+        { RT_AUDIO_ID_AMR_WB,        "audio/amr-wb"         },
+        { RT_AUDIO_ID_ADPCM_IMA_QT,  "audio/x-adpcm-ima-qt" },
+        { RT_AUDIO_ID_PCM_ALAW,      "audio/x-alaw"         },
+        { RT_AUDIO_ID_PCM_MULAW,     "audio/x-mulaw"        },
+        { RT_AUDIO_ID_MIDI,          "audio/midi"           },
     };
 
     static const size_t kNumCodecInfo =
@@ -633,6 +664,7 @@ void RockitMetadataRetriever::parseMetaData() {
     bool hasAudio = false;
     bool hasVideo = false;
     int32_t videoCodecId = -1;
+    int32_t audioCodecId = -1;
     int32_t videoWidth = -1;
     int32_t videoHeight = -1;
     int32_t videoFrameCount = 0;
@@ -656,6 +688,7 @@ void RockitMetadataRetriever::parseMetaData() {
         for (size_t i = 0; i < numTracks; ++i) {
             if (!hasAudio && (trackInfor[i].mCodecType == RTTRACK_TYPE_AUDIO)) {
                 hasAudio = true;
+                audioCodecId = trackInfor[i].mCodecID;
                 audioBitrate = reserved[RES_AUDIO_BITRATE];
                 int32_t bitsPerSample = reserved[RES_AUDIO_BIT_PER_SAMPLE];
                 int32_t sampleRate = trackInfor[i].mSampleRate;
@@ -728,6 +761,8 @@ void RockitMetadataRetriever::parseMetaData() {
 
     if (hasAudio) {
         mMetaData.add(METADATA_KEY_HAS_AUDIO, String8("yes"));
+        if (!hasVideo)
+            mMetaData.add(METADATA_KEY_MIMETYPE, String8(getMimeTypeFromRTCodecId(audioCodecId)));
     }
 
     if (hasVideo) {
